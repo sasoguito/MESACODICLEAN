@@ -25,6 +25,15 @@ import type {
   StockLevelOut,
   WhatsAppStatusOut,
 } from "@/api/types";
+import {
+  GET_RETRY_DELAY_MS,
+  WARMUP_BANNER_AFTER_MS,
+  isAbortError,
+  isAuthPath,
+  isIdempotentGet,
+  isRetriableTransportError,
+  timeoutMsFor,
+} from "@/api/networkPolicy";
 import { createSaleOnce } from "@/api/saleWrite";
 
 const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? "https://mesa-api-z7ww.onrender.com";
@@ -51,6 +60,32 @@ let refreshToken: string | null = null;
 let refreshPromise: Promise<"ok" | "unauthorized" | "transient"> | null = null;
 let authFailureHandler: (() => void) | null = null;
 let apiSuccessListener: (() => void) | null = null;
+/** Mientras sea true, la primera llamada a `/auth/*` usa timeout de 60 s. */
+let authFirstCallPending = true;
+let wakingServer = false;
+const wakingListeners = new Set<(waking: boolean) => void>();
+
+function sleep(ms: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms));
+}
+
+function setWakingServer(next: boolean) {
+  if (wakingServer === next) return;
+  wakingServer = next;
+  wakingListeners.forEach((listener) => listener(next));
+}
+
+export function subscribeServerWake(listener: (waking: boolean) => void): () => void {
+  wakingListeners.add(listener);
+  listener(wakingServer);
+  return () => {
+    wakingListeners.delete(listener);
+  };
+}
+
+export function isServerWaking(): boolean {
+  return wakingServer;
+}
 
 /** Tras un GET/POST exitoso (p. ej. para vaciar la cola offline). No se dispara en /sales/sync. */
 export function setApiSuccessListener(listener: (() => void) | null) {
@@ -97,20 +132,34 @@ function messageFromDetail(detail: unknown, status: number): { code: string; mes
   return { code: `HTTP_${status}`, message: "No se pudo completar la acción." };
 }
 
-async function raw<T>(path: string, method: string, body?: unknown, auth = true): Promise<T> {
+async function rawOnce<T>(path: string, method: string, body?: unknown, auth = true): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
+
+  const useAuthBudget = authFirstCallPending && isAuthPath(path);
+  const timeoutMs = timeoutMsFor(path, authFirstCallPending);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
   let response: Response;
   try {
     response = await fetch(`${BASE_URL}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
     });
-  } catch {
+  } catch (error) {
+    if (isAbortError(error) || controller.signal.aborted) {
+      throw new ApiError(0, "TIMEOUT", "La petición tardó demasiado. Intenta de nuevo.");
+    }
     throw new ApiError(0, "RED", "Sin conexión con MESA.");
+  } finally {
+    clearTimeout(timer);
+    if (useAuthBudget) authFirstCallPending = false;
   }
+
   if (response.status === 204) {
     notifyApiSuccess(path);
     return undefined as T;
@@ -122,6 +171,43 @@ async function raw<T>(path: string, method: string, body?: unknown, auth = true)
   }
   notifyApiSuccess(path);
   return payload as T;
+}
+
+async function raw<T>(path: string, method: string, body?: unknown, auth = true): Promise<T> {
+  try {
+    return await rawOnce<T>(path, method, body, auth);
+  } catch (error) {
+    // Un solo reintento automático: solo GET idempotentes; nunca POST/PUT/PATCH/DELETE.
+    if (
+      isIdempotentGet(method) &&
+      error instanceof ApiError &&
+      isRetriableTransportError(error)
+    ) {
+      await sleep(GET_RETRY_DELAY_MS);
+      return rawOnce<T>(path, method, body, auth);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Despierta el servidor (Render free) sin bloquear la UI.
+ * Si `/healthz` tarda más de 4 s, notifica a `subscribeServerWake` para mostrar el banner.
+ */
+export async function warmUp(): Promise<void> {
+  let bannerVisible = false;
+  const bannerTimer = setTimeout(() => {
+    bannerVisible = true;
+    setWakingServer(true);
+  }, WARMUP_BANNER_AFTER_MS);
+  try {
+    await rawOnce<{ status?: string } | Record<string, string>>("/healthz", "GET", undefined, false);
+  } catch {
+    // El arranque no debe fallar por el warm-up; las pantallas harán sus propios requests.
+  } finally {
+    clearTimeout(bannerTimer);
+    if (bannerVisible) setWakingServer(false);
+  }
 }
 
 async function refreshSession(): Promise<"ok" | "unauthorized" | "transient"> {
@@ -170,12 +256,17 @@ export async function api<T>(path: string, method = "GET", body?: unknown, auth 
   }
 }
 
+export { GET_RETRY_DELAY_MS, DEFAULT_TIMEOUT_MS, AUTH_FIRST_TIMEOUT_MS } from "@/api/networkPolicy";
+
 async function postThenGet<T extends { id: string }>(path: string, body: unknown): Promise<T> {
   const created = await api<T>(path, "POST", body);
   return api<T>(`${path}/${created.id}`);
 }
 
 export const mesa = {
+  healthz() {
+    return api<Record<string, string>>("/healthz", "GET", undefined, false);
+  },
   register(body: unknown) {
     return api<AuthResponse>("/api/v1/auth/register-owner", "POST", body, false);
   },

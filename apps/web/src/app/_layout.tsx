@@ -10,6 +10,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 
 import { SessionProvider, useSession } from "@/auth/session";
+import { ServerWakeHost } from "@/features/net/ServerWakeHost";
 import { OfflineSyncHost } from "@/features/sell/OfflineSyncHost";
 import { rules } from "@/logic/rules";
 
@@ -45,6 +46,7 @@ export default function RootLayout() {
     <SessionProvider>
       <OfflineSyncHost />
       <RootStack />
+      <ServerWakeHost />
     </SessionProvider>
   );
 }
