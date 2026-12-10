@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { decideBootFailure } from "../auth/bootDecision.ts";
-import { canSell, guideCta } from "./guide.ts";
+import { canSell, guideCta, guideSteps } from "./guide.ts";
 import { formatCents, isDayOpen, normalizeMxPhone, pesosToCents } from "./money.ts";
 import { rules } from "./rules.ts";
 import { homeTitle, tabsFor } from "./tabs.ts";
@@ -31,6 +31,27 @@ test("canSell / guideCta", () => {
   assert.equal(guideCta(0).label, rules.guideZeroProducts);
   assert.equal(guideCta(0).href, "/productos");
   assert.equal(guideCta(2).href, "/vender");
+});
+
+test("guideSteps producto → pey → venta", () => {
+  const empty = guideSteps({ productCount: 0, peyReady: false, salesCount: 0 });
+  assert.equal(empty.length, 3);
+  assert.deepEqual(
+    empty.map((s) => s.key),
+    ["product", "pey", "sale"],
+  );
+  assert.equal(empty.every((s) => !s.done), true);
+  assert.equal(empty[0]!.href, "/productos");
+  assert.equal(empty[1]!.href, "/pey");
+  assert.equal(empty[2]!.href, "/vender");
+
+  const mid = guideSteps({ productCount: 2, peyReady: true, salesCount: 0 });
+  assert.equal(mid[0]!.done, true);
+  assert.equal(mid[1]!.done, true);
+  assert.equal(mid[2]!.done, false);
+
+  const done = guideSteps({ productCount: 1, peyReady: true, salesCount: 3 });
+  assert.equal(done.every((s) => s.done), true);
 });
 
 test("tabsFor / homeTitle", () => {
