@@ -1,0 +1,113 @@
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
+import { ScrollView, Text, View } from "react-native";
+
+import { ApiError, mesa } from "@/api/client";
+import type { EmployeeOut, StallOut } from "@/api/types";
+import { useSession } from "@/auth/session";
+import { normalizeMxPhone } from "@/logic/money";
+import { ActionButton, Avatar, BackButton, Banner, Card, Field, Muted, Screen, Title, font } from "@/ui/ui";
+
+export default function EmployeesScreen() {
+  const { profile } = useSession();
+  const [employees, setEmployees] = useState<EmployeeOut[]>([]);
+  const [stalls, setStalls] = useState<StallOut[]>([]);
+  const [name, setName] = useState("");
+  const [nickname, setNickname] = useState("");
+  const [phone, setPhone] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const load = useCallback(() => {
+    if (!profile || profile.user.role !== "owner") return undefined;
+    let alive = true;
+    Promise.all([mesa.employees(), mesa.stalls()])
+      .then(([people, stallList]) => {
+        if (!alive) return;
+        setEmployees(people);
+        setStalls(stallList.filter((stall) => stall.is_active));
+      })
+      .catch((err: unknown) => {
+        if (alive) setError(err instanceof ApiError ? err.message : "No se pudieron cargar los empleados.");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [profile]);
+
+  useFocusEffect(load);
+
+  if (!profile) return null;
+  if (profile.user.role !== "owner") {
+    return (
+      <Screen>
+        <View style={{ padding: 20, gap: 12 }}>
+          <BackButton fallback="/vender" />
+          <Banner text="Los empleados no administran el equipo." />
+          <ActionButton label="Volver a vender" onPress={() => router.replace("/vender")} />
+        </View>
+      </Screen>
+    );
+  }
+
+  async function create() {
+    const normalized = normalizeMxPhone(phone);
+    if (name.trim().length < 2 || nickname.trim().length < 2) return setError("Nombre y apodo necesitan 2 letras.");
+    if (!normalized) return setError("El teléfono debe tener 10 dígitos.");
+    setError("");
+    try {
+      const created = await mesa.createEmployee({
+        full_name: name.trim(),
+        nickname: nickname.trim(),
+        phone: normalized,
+        default_stall_id: stalls[0]?.id ?? null,
+        can_sell: true,
+      });
+      setEmployees(await mesa.employees());
+      setNotice(`${created.full_name} entra con el código ${created.code}.`);
+      setName("");
+      setNickname("");
+      setPhone("");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo crear al empleado.");
+    }
+  }
+
+  async function regenerate(id: string) {
+    setError("");
+    try {
+      const updated = await mesa.regenerateCode(id);
+      setEmployees(await mesa.employees());
+      setNotice(`Nuevo código de ${updated.full_name}: ${updated.code}`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo regenerar el código.");
+    }
+  }
+
+  return (
+    <Screen>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, maxWidth: 480, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
+        <BackButton fallback="/" />
+        <Title>Empleados</Title>
+        {error ? <Banner tone="error" text={error} /> : null}
+        {notice ? <Banner tone="ok" text={notice} /> : null}
+        {employees.map((employee) => (
+          <Card key={employee.id}>
+            <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+              <Avatar name={employee.full_name} photoUrl={employee.photo_url} size={48} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontFamily: font.semibold, fontSize: 16 }}>{employee.full_name}</Text>
+                <Muted>{`Código ${employee.code}`}</Muted>
+              </View>
+            </View>
+            <ActionButton tone="outline" label="Nuevo código" onPress={() => regenerate(employee.id)} />
+          </Card>
+        ))}
+        <Field label="Nombre" value={name} onChangeText={setName} />
+        <Field label="Apodo" value={nickname} onChangeText={setNickname} />
+        <Field label="Teléfono" keyboardType="phone-pad" value={phone} onChangeText={setPhone} />
+        <ActionButton label="Crear empleado" onPress={create} />
+      </ScrollView>
+    </Screen>
+  );
+}

@@ -1,0 +1,56 @@
+import json
+import re
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+OPENAPI = ROOT / "contracts" / "mesa-openapi.json"
+SRC = ROOT / "apps" / "web" / "src"
+
+
+def test_logic_selftest():
+    result = subprocess.run(
+        ["node", "--experimental-strip-types", "apps/web/src/logic/selftest.ts"],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "ok" in result.stdout
+
+
+def test_no_skip_button():
+    for path in SRC.rglob("*.tsx"):
+        text = path.read_text()
+        assert "Omitir" not in text, path
+
+
+def test_client_paths_exist_in_openapi():
+    spec = json.loads(OPENAPI.read_text())
+    client = (SRC / "api" / "client.ts").read_text()
+    found = re.findall(r"/api/v1/[A-Za-z0-9_./${}-]+", client)
+    assert found, "el cliente no declara rutas"
+    known = set(spec["paths"])
+    missing = []
+    for raw in found:
+        if "${" in raw:
+            prefix = raw.split("${", 1)[0].rstrip("/")
+            if not any(path.startswith(prefix + "/") or path == prefix for path in known):
+                missing.append(raw)
+        elif raw.rstrip("/") not in known:
+            missing.append(raw)
+    assert not missing, missing
+
+
+def test_visual_rules():
+    rules = (SRC / "logic" / "rules.ts").read_text()
+    ui = (SRC / "ui" / "ui.tsx").read_text()
+    assert 'guideZeroProducts: "Registrar primer producto"' in rules
+    assert 'guideHasProducts: "Hacer primera venta"' in rules
+    assert "cobrarHeight: 56" in rules
+    assert "codiHeight: 56" in rules
+    assert 'codiColor: "#FF6B00"' in rules
+    assert "rules.cobrarHeight" in ui
+    assert "rules.codiColor" in ui
+    assert "rules.codiHeight" in ui
