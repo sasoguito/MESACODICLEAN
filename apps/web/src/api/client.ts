@@ -25,6 +25,7 @@ import type {
   StockLevelOut,
   WhatsAppStatusOut,
 } from "@/api/types";
+import { createSaleOnce } from "@/api/saleWrite";
 
 const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? "https://mesa-api-z7ww.onrender.com";
 
@@ -258,7 +259,10 @@ export const mesa = {
     return api<SaleOut[]>(`/api/v1/sales${query}`);
   },
   createSale(body: SaleCreateRequest) {
-    return postThenGet<SaleOut>("/api/v1/sales", body);
+    return createSaleOnce(body, {
+      post: (payload) => api<SaleOut>("/api/v1/sales", "POST", payload),
+      get: (id) => api<SaleOut>(`/api/v1/sales/${id}`),
+    });
   },
   syncSales(sales: SaleCreateRequest[]) {
     return api<SaleSyncResponse>("/api/v1/sales/sync", "POST", { sales });

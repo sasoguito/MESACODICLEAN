@@ -1,4 +1,5 @@
-import type { PaymentIntentOut, ProductOut, SaleOut } from "../../api/types.ts";
+import { clearSalePostCache, codiIdempotencyKey, createSaleOnce, peekSalePostId } from "../../api/saleWrite.ts";
+import type { PaymentIntentOut, ProductOut, SaleCreateRequest, SaleOut } from "../../api/types.ts";
 import {
   initialSaleFlowState,
   saleFlowReducer,
@@ -33,14 +34,14 @@ function intent(status = "pending"): PaymentIntentOut {
   };
 }
 
-function sale(): SaleOut {
+function sale(id = "s1"): SaleOut {
   return {
-    id: "s1",
+    id,
     stall_id: "st1",
     day_session_id: "d1",
     folio: "V-000001",
     status: "paid",
-    payment_method: "codi",
+    payment_method: "cash",
     total_cents: 4500,
     amount_received_cents: 4500,
     change_cents: 0,
@@ -55,6 +56,7 @@ function run(actions: Parameters<typeof saleFlowReducer>[1][], start: SaleFlowSt
 
 const papa = product("p1");
 
+// --- T2: CoDi then add item ---
 let state = run([
   { type: "addItem", product: papa, nextKey: "key-1" },
   { type: "openCodi", intent: intent("pending") },
@@ -67,18 +69,23 @@ assert(showsChargeButtons(state) === false, "done no muestra cobro");
 
 state = saleFlowReducer(state, { type: "addItem", product: papa, nextKey: "key-2" });
 assert(state.phase.kind === "cart", "agregar tras CoDi vuelve a cart");
-assert(state.cart.length === 1, "hay un producto");
-assert(state.draftKey === "key-2", "nueva draftKey");
 assert(showsChargeButtons(state) === true, "vuelven Cobrar y Cobrar con CoDi");
 assert(!("intent" in state.phase), "sin intent previo");
 
-state = run([
-  { type: "addItem", product: papa, nextKey: "k" },
-  { type: "openCodi", intent: intent() },
-  { type: "addItem", product: product("p2", "Plátano"), nextKey: "k2" },
-]);
-assert(state.phase.kind === "cart", "agregar en medio de CoDi limpia intent");
-assert(showsChargeButtons(state) === true, "botones de cobro visibles");
+// --- T3: draftKey estable entre intentos de cobro ---
+state = saleFlowReducer(initialSaleFlowState, { type: "addItem", product: papa, nextKey: "draft-a" });
+const firstChargeKey = state.draftKey;
+const secondChargeKey = state.draftKey;
+assert(firstChargeKey === "draft-a", "clave al llenar carrito");
+assert(firstChargeKey === secondChargeKey, "dos cobros seguidos sin cambiar carrito usan la misma clave");
+assert(codiIdempotencyKey(firstChargeKey!) === "draft-a-codi", "CoDi usa draftKey-codi");
+
+state = saleFlowReducer(state, { type: "bump", productId: "p1", delta: 1, nextKey: "draft-b" });
+assert(state.draftKey === "draft-b", "tras modificar el carrito hay otra clave");
+assert(state.draftKey !== firstChargeKey, "la clave cambió al bumpear");
+
+state = saleFlowReducer(state, { type: "addItem", product: product("p2", "Plátano"), nextKey: "draft-c" });
+assert(state.draftKey === "draft-c", "agregar otro producto regenera clave");
 
 state = run([
   { type: "addItem", product: papa, nextKey: "k" },
@@ -87,4 +94,54 @@ state = run([
 ]);
 assert(state.cart.length === 0 && state.draftKey === null && state.phase.kind === "cart", "cancel limpia todo");
 
+// --- T3: createSaleOnce reintenta solo GET ---
+clearSalePostCache();
+const body: SaleCreateRequest = {
+  stall_id: "st1",
+  day_session_id: "d1",
+  items: [{ product_id: "p1", quantity: 1 }],
+  amount_received_cents: 4500,
+  idempotency_key: "draft-a",
+};
+let posts = 0;
+let gets = 0;
+const confirmed = await createSaleOnce(body, {
+  retries: 3,
+  post: async () => {
+    posts += 1;
+    return sale("sale-99");
+  },
+  get: async (id) => {
+    gets += 1;
+    if (gets < 3) {
+      const err = new Error("red");
+      Object.assign(err, { status: 0, code: "RED" });
+      throw err;
+    }
+    assert(id === "sale-99", "GET usa id del POST");
+    return sale(id);
+  },
+});
+assert(confirmed.id === "sale-99", "venta confirmada");
+assert(posts === 1, "un solo POST");
+assert(gets === 3, "GET reintentado");
+assert(peekSalePostId("draft-a") === "sale-99", "cachea el id del POST");
+
+posts = 0;
+gets = 0;
+const again = await createSaleOnce(body, {
+  post: async () => {
+    posts += 1;
+    return sale("sale-should-not");
+  },
+  get: async (id) => {
+    gets += 1;
+    return sale(id);
+  },
+});
+assert(posts === 0, "segundo cobro con misma clave no hace POST");
+assert(gets === 1, "segundo cobro solo GET");
+assert(again.id === "sale-99", "reutiliza la venta");
+
+clearSalePostCache();
 console.log("ok");

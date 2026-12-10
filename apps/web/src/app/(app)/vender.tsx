@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
+import { cashIdempotencyKey, codiIdempotencyKey } from "@/api/saleWrite";
 import type { DaySessionOut, ProductOut, SaleCreateRequest, StallOut } from "@/api/types";
 import { useSession } from "@/auth/session";
 import { CartBar } from "@/features/sell/CartBar";
@@ -125,14 +126,14 @@ export default function SellScreen() {
     if (amount === null) return flow.setError("Escribe cuánto te dieron.");
     if (amount < flow.total) return flow.setError("El efectivo no cubre el total.");
     if (!stallId) return flow.setError("No hay puesto.");
-    const key = flow.state.draftKey;
-    if (!key) return flow.setError("El carrito no tiene clave de cobro.");
+    const draftKey = flow.state.draftKey;
+    if (!draftKey) return flow.setError("El carrito no tiene clave de cobro.");
     const payload: SaleCreateRequest = {
       stall_id: stallId,
       day_session_id: session && isDayOpen(session) ? session.id : "pending",
       items: flow.state.cart.map((line) => ({ product_id: line.product.id, quantity: line.quantity })),
       amount_received_cents: amount,
-      idempotency_key: key,
+      idempotency_key: cashIdempotencyKey(draftKey),
       client_created_at: new Date().toISOString(),
       offline: false,
     };
@@ -164,15 +165,15 @@ export default function SellScreen() {
 
   async function chargeCodi() {
     if (!stallId) return flow.setError("No hay puesto.");
-    const key = flow.state.draftKey;
-    if (!key) return flow.setError("El carrito no tiene clave de cobro.");
+    const draftKey = flow.state.draftKey;
+    if (!draftKey) return flow.setError("El carrito no tiene clave de cobro.");
     try {
       const day = await ensureSession();
       const result = await mesa.codi({
         stall_id: stallId,
         day_session_id: day.id,
         items: flow.state.cart.map((line) => ({ product_id: line.product.id, quantity: line.quantity })),
-        idempotency_key: `${key}-codi`,
+        idempotency_key: codiIdempotencyKey(draftKey),
         client_created_at: new Date().toISOString(),
       });
       flow.openCodi(result.intent);

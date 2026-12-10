@@ -57,6 +57,10 @@ function cleared(phaseFallback: SalePhase = { kind: "cart" }): SaleFlowState {
   return { cart: [], draftKey: null, phase: phaseFallback };
 }
 
+function cartFingerprint(cart: CartLine[]): string {
+  return cart.map((line) => `${line.product.id}:${line.quantity}`).join("|");
+}
+
 /** Tras done/codi/error, un cambio de carrito vuelve a cobro limpio (sin intent). */
 function phaseAfterCartEdit(phase: SalePhase): SalePhase {
   if (phase.kind === "done" || phase.kind === "codi" || phase.kind === "error") {
@@ -69,15 +73,17 @@ export function saleFlowReducer(state: SaleFlowState, action: SaleFlowAction): S
   switch (action.type) {
     case "addItem": {
       const cart = upsertCart(state.cart, action.product, 1);
-      const draftKey = state.draftKey ?? action.nextKey;
-      return { cart, draftKey, phase: phaseAfterCartEdit(state.phase) };
+      if (cartFingerprint(cart) === cartFingerprint(state.cart)) return state;
+      // Nueva clave en cada cambio de carrito (vacío→lleno o cantidad/ítems).
+      return { cart, draftKey: action.nextKey, phase: phaseAfterCartEdit(state.phase) };
     }
     case "bump": {
       const cart = bumpCart(state.cart, action.productId, action.delta);
       if (cart.length === 0) return cleared();
+      if (cartFingerprint(cart) === cartFingerprint(state.cart)) return state;
       return {
         cart,
-        draftKey: state.draftKey ?? action.nextKey,
+        draftKey: action.nextKey,
         phase: phaseAfterCartEdit(state.phase),
       };
     }
