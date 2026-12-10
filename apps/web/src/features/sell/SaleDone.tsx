@@ -1,22 +1,23 @@
 import { Text, View } from "react-native";
 
 import type { SaleOut } from "@/api/types";
-import { formatCents } from "@/logic/money";
-import { rules } from "@/logic/rules";
-import { ActionButton, font } from "@/ui/ui";
+import { ActionButton } from "@/ui/ui";
+import { Money } from "@/ui/Money";
+import { color, space, type as typography } from "@/ui/theme";
 
 export function SaleDone({ sale, onNewSale }: { sale: SaleOut; onNewSale: () => void }) {
   return (
-    <View style={{ gap: 12, padding: 16 }}>
-      <Text style={{ fontFamily: font.semibold, fontSize: 22, color: "#12A150" }}>Cobro listo</Text>
-      <Text style={{ fontFamily: font.regular, fontSize: 16, color: rules.muted }}>{sale.folio}</Text>
-      <Text style={{ fontFamily: font.semibold, fontSize: 28, color: rules.ink }}>
-        {formatCents(sale.total_cents)}
+    <View style={{ gap: space[12], padding: space[16] }}>
+      <Text style={[typography.h2, { color: color.ok }]} accessibilityLabel="Cobro listo">
+        Cobro listo
       </Text>
+      <Text style={[typography.body, { color: color.muted }]}>{sale.folio}</Text>
+      <Money cents={sale.total_cents} size="display" />
       {sale.change_cents > 0 ? (
-        <Text style={{ fontFamily: font.semibold, fontSize: 20, color: "#12A150" }}>
-          Cambio {formatCents(sale.change_cents)}
-        </Text>
+        <View style={{ gap: space[4] }}>
+          <Text style={[typography.caption, { color: color.ok }]}>Cambio</Text>
+          <Money cents={sale.change_cents} size="display" tone="ok" accessibilityLabel={`Cambio ${sale.change_cents}`} />
+        </View>
       ) : null}
       <ActionButton label="Nueva venta" onPress={onNewSale} />
     </View>

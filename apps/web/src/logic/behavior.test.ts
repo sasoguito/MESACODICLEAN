@@ -69,4 +69,7 @@ test("visual tokens used by cobro", () => {
   assert.equal(rules.codiHeight, 56);
   assert.equal(rules.codiColor, "#FF6B00");
   assert.equal(rules.cashQuick.length, 4);
+  assert.equal(rules.canvas, "#FFFFFF");
+  assert.equal(rules.ink, "#0F1115");
+  assert.equal(rules.soft, "#F4F5F7");
 });

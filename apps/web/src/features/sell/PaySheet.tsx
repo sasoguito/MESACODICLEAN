@@ -2,7 +2,9 @@ import { Pressable, Text, View } from "react-native";
 
 import { formatCents, pesosToCents } from "@/logic/money";
 import { rules } from "@/logic/rules";
-import { ActionButton, Field, font } from "@/ui/ui";
+import { ActionButton, Field } from "@/ui/ui";
+import { Money } from "@/ui/Money";
+import { color, fontFamily, radius, space, type as typography } from "@/ui/theme";
 
 export function PaySheet({
   total,
@@ -25,7 +27,7 @@ export function PaySheet({
   const change = receivedCents !== null && receivedCents >= total ? receivedCents - total : null;
 
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: space[8] }}>
       {showCashForm ? (
         <>
           <Field
@@ -35,7 +37,7 @@ export function PaySheet({
             onChangeText={onChangeReceived}
             placeholder={formatCents(total)}
           />
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[8] }}>
             {rules.cashQuick.map((pesos) => (
               <Pressable
                 key={pesos}
@@ -43,17 +45,20 @@ export function PaySheet({
                 accessibilityLabel={`Denominación ${pesos}`}
                 onPress={() => onChangeReceived(String(Math.max(pesos, Math.ceil(total / 100))))}
                 style={{
-                  paddingHorizontal: 14,
-                  paddingVertical: 10,
-                  borderRadius: 12,
-                  backgroundColor: rules.soft,
+                  paddingHorizontal: space[12],
+                  paddingVertical: space[8],
+                  borderRadius: radius.control,
+                  backgroundColor: color.surface,
                 }}>
-                <Text style={{ fontFamily: font.semibold }}>${pesos}</Text>
+                <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>${pesos}</Text>
               </Pressable>
             ))}
           </View>
           {change !== null ? (
-            <Text style={{ fontFamily: font.semibold, fontSize: 18 }}>Cambio {formatCents(change)}</Text>
+            <View style={{ flexDirection: "row", alignItems: "baseline", gap: space[8] }}>
+              <Text style={[typography.h2, { color: color.ok }]}>Cambio</Text>
+              <Money cents={change} size="h2" tone="ok" />
+            </View>
           ) : null}
         </>
       ) : null}

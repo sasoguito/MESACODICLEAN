@@ -1,3 +1,4 @@
+import NetInfo from "@react-native-community/netinfo";
 import * as Haptics from "expo-haptics";
 import { router, useFocusEffect, type Href } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
@@ -23,6 +24,9 @@ import {
 import { canSell } from "@/logic/guide";
 import { formatCents, isDayOpen, pesosToCents } from "@/logic/money";
 import { rules } from "@/logic/rules";
+import { EmptyState } from "@/ui/EmptyState";
+import { OfflinePill } from "@/ui/OfflinePill";
+import { Toast } from "@/ui/Toast";
 import { ActionButton, Banner, Field, Screen, Title, font } from "@/ui/ui";
 
 export default function SellScreen() {
@@ -38,6 +42,7 @@ export default function SellScreen() {
   const [opening, setOpening] = useState("0");
   const [notice, setNotice] = useState("");
   const [queued, setQueued] = useState(0);
+  const [offline, setOffline] = useState(false);
 
   const sells = profile
     ? canSell(profile.user.role, profile.business.mode, profile.employee?.can_sell ?? true)
@@ -48,6 +53,12 @@ export default function SellScreen() {
   useEffect(() => {
     return subscribeOfflineQueue((snapshot) => {
       setQueued(queueTotals(snapshot).total);
+    });
+  }, []);
+
+  useEffect(() => {
+    return NetInfo.addEventListener((state) => {
+      setOffline(!(state.isConnected && state.isInternetReachable !== false));
     });
   }, []);
 
@@ -234,24 +245,12 @@ export default function SellScreen() {
         keyboardShouldPersistTaps="handled">
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <Title>Vender</Title>
-          {queued > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Ver pendientes offline"
-              onPress={() => router.push("/pendientes" as Href)}
-              style={{
-                paddingHorizontal: 12,
-                paddingVertical: 6,
-                borderRadius: 999,
-                backgroundColor: rules.soft,
-                borderWidth: 1,
-                borderColor: rules.line,
-              }}>
-              <Text style={{ fontFamily: font.medium, fontSize: 13, color: rules.ink }}>
-                {`● ${queued} pendientes`}
-              </Text>
-            </Pressable>
-          ) : null}
+          <OfflinePill
+            pending={queued}
+            offline={offline}
+            accessibilityLabel="Ver pendientes offline"
+            onPress={() => router.push("/pendientes" as Href)}
+          />
         </View>
         {stalls.length > 1 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -276,7 +275,7 @@ export default function SellScreen() {
         ) : null}
         {!sells ? <Banner text="En modo Colaborativo el dueño supervisa y no vende." /> : null}
         {phase.kind === "error" ? <Banner tone="error" text={phase.message} /> : null}
-        {notice ? <Banner tone="ok" text={notice} /> : null}
+        {notice ? <Toast message={notice} onDismiss={() => setNotice("")} /> : null}
         {!stallId ? <ActionButton label="Crear puesto" onPress={() => router.push("/productos?nuevo=1")} /> : null}
         {stallId && !session ? (
           <View style={{ gap: 8 }}>
@@ -287,7 +286,12 @@ export default function SellScreen() {
         <Field label="Buscar" value={query} onChangeText={setQuery} />
         <ProductGrid products={visible} tileWidth={tile} onAdd={add} />
         {visible.length === 0 ? (
-          <ActionButton label="Registrar primer producto" onPress={() => router.push("/productos?nuevo=1")} />
+          <EmptyState
+            title="Aún no hay productos"
+            message="Registra el primero para empezar a vender."
+            actionLabel="Registrar primer producto"
+            onAction={() => router.push("/productos?nuevo=1")}
+          />
         ) : null}
       </ScrollView>
 
