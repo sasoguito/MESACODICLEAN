@@ -1,3 +1,6 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
 import type { SaleCreateRequest, SaleSyncResult } from "../../api/types.ts";
 import {
   OFFLINE_QUEUE_CAP,
@@ -12,10 +15,6 @@ import {
   storageKeyForBusiness,
 } from "./offlineQueue.ts";
 
-function assert(condition: boolean, message: string) {
-  if (!condition) throw new Error(message);
-}
-
 function sale(key: string): SaleCreateRequest {
   return {
     stall_id: "st1",
@@ -27,55 +26,60 @@ function sale(key: string): SaleCreateRequest {
   };
 }
 
-assert(storageKeyForBusiness("biz-1") === "mesa.offline.sales.biz-1", "clave por business");
+test("clave de almacenamiento por business_id", () => {
+  assert.equal(storageKeyForBusiness("biz-1"), "mesa.offline.sales.biz-1");
+});
 
-assert(canEnqueueOffline(0).ok === true, "cupo libre");
-assert(canEnqueueOffline(OFFLINE_QUEUE_CAP - 1).ok === true, "casi al tope");
-const full = canEnqueueOffline(OFFLINE_QUEUE_CAP);
-assert(full.ok === false, "tope 200 bloquea");
-if (!full.ok) assert(full.message.includes("200"), "mensaje claro de tope");
+test("tope 200 bloquea con mensaje claro", () => {
+  assert.equal(canEnqueueOffline(0).ok, true);
+  assert.equal(canEnqueueOffline(OFFLINE_QUEUE_CAP - 1).ok, true);
+  const full = canEnqueueOffline(OFFLINE_QUEUE_CAP);
+  assert.equal(full.ok, false);
+  if (!full.ok) assert.match(full.message, /200/);
+});
 
-const many = Array.from({ length: 120 }, (_, i) => sale(`k-${i}`));
-const batches = chunkPending(many);
-assert(batches.length === 3, "120 ventas → 3 lotes");
-assert(batches[0]!.length === OFFLINE_SYNC_BATCH, "primer lote 50");
-assert(batches[1]!.length === 50, "segundo lote 50");
-assert(batches[2]!.length === 20, "tercer lote 20");
+test("lotes de 50", () => {
+  const many = Array.from({ length: 120 }, (_, i) => sale(`k-${i}`));
+  const batches = chunkPending(many);
+  assert.equal(batches.length, 3);
+  assert.equal(batches[0]!.length, OFFLINE_SYNC_BATCH);
+  assert.equal(batches[1]!.length, 50);
+  assert.equal(batches[2]!.length, 20);
+});
 
-const pending = [sale("a"), sale("b"), sale("c"), sale("d")];
-const batch = [sale("a"), sale("b"), sale("c")];
-const results: SaleSyncResult[] = [
-  { idempotency_key: "a", status: "created", sale: null, detail: null },
-  { idempotency_key: "b", status: "duplicate", sale: null, detail: null },
-  { idempotency_key: "c", status: "error", sale: null, detail: "CLABE inválida" },
-];
-const after = applySyncBatch(pending, batch, results, "2026-12-10T12:00:00Z");
-assert(after.pending.map((s) => s.idempotency_key).join(",") === "d", "created/duplicate salen; d queda");
-assert(after.failed.length === 1, "error a failed");
-assert(after.failed[0]!.detail === "CLABE inválida", "detail del servidor");
-assert(after.failed[0]!.failed_at === "2026-12-10T12:00:00Z", "momento del fallo");
+test("created/duplicate salen; error pasa a failed", () => {
+  const pending = [sale("a"), sale("b"), sale("c"), sale("d")];
+  const batch = [sale("a"), sale("b"), sale("c")];
+  const results: SaleSyncResult[] = [
+    { idempotency_key: "a", status: "created", sale: null, detail: null },
+    { idempotency_key: "b", status: "duplicate", sale: null, detail: null },
+    { idempotency_key: "c", status: "error", sale: null, detail: "CLABE inválida" },
+  ];
+  const after = applySyncBatch(pending, batch, results, "2026-12-10T12:00:00Z");
+  assert.equal(after.pending.map((s) => s.idempotency_key).join(","), "d");
+  assert.equal(after.failed.length, 1);
+  assert.equal(after.failed[0]!.detail, "CLABE inválida");
+  assert.equal(after.failed[0]!.failed_at, "2026-12-10T12:00:00Z");
+});
 
-let snap = emptyOfflineQueue();
-for (let i = 0; i < OFFLINE_QUEUE_CAP; i += 1) {
-  const next = enqueuePending(snap, sale(`fill-${i}`));
-  assert(next.ok, `enqueue ${i}`);
-  if (next.ok) snap = next.snapshot;
-}
-const blocked = enqueuePending(snap, sale("overflow"));
-assert(blocked.ok === false, "enqueue respeta tope");
+test("enqueue respeta tope; retry y discard de failed", () => {
+  let snap = emptyOfflineQueue();
+  for (let i = 0; i < OFFLINE_QUEUE_CAP; i += 1) {
+    const next = enqueuePending(snap, sale(`fill-${i}`));
+    assert.equal(next.ok, true);
+    if (next.ok) snap = next.snapshot;
+  }
+  assert.equal(enqueuePending(snap, sale("overflow")).ok, false);
 
-snap = {
-  pending: [sale("p1")],
-  failed: [{ sale: sale("f1"), detail: "boom", failed_at: "t" }],
-};
-const retried = retryFailedSale(snap, "f1");
-assert(retried.ok === true, "retry ok");
-if (retried.ok) {
-  assert(retried.snapshot.pending.some((s) => s.idempotency_key === "f1"), "vuelve a pending");
-  assert(retried.snapshot.failed.length === 0, "sale de failed");
-}
-
-const discarded = discardFailed(snap.failed, "f1");
-assert(discarded.length === 0, "discard quita failed");
-
-console.log("ok");
+  snap = {
+    pending: [sale("p1")],
+    failed: [{ sale: sale("f1"), detail: "boom", failed_at: "t" }],
+  };
+  const retried = retryFailedSale(snap, "f1");
+  assert.equal(retried.ok, true);
+  if (retried.ok) {
+    assert.ok(retried.snapshot.pending.some((s) => s.idempotency_key === "f1"));
+    assert.equal(retried.snapshot.failed.length, 0);
+  }
+  assert.equal(discardFailed(snap.failed, "f1").length, 0);
+});

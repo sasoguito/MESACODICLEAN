@@ -46,7 +46,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test src/logic/behavior.test.ts src/logic/image.test.ts src/api/networkPolicy.test.ts src/features/sell/saleFlowReducer.test.ts src/features/sell/offlineQueue.test.ts"
   },
   "private": true
 }

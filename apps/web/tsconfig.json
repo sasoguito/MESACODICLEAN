@@ -18,5 +18,10 @@
     "**/*.tsx",
     ".expo/types/**/*.ts",
     "expo-env.d.ts"
+  ],
+  "exclude": [
+    "**/node_modules",
+    "**/*.test.ts",
+    "src/logic/selftest.ts"
   ]
 }
