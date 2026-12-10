@@ -1,0 +1,14 @@
+# MESA
+
+- Un solo agente y una sola rama activa. No reescribas el frontend a la vez desde otra herramienta.
+- No modifiques el backend sin permiso explícito del dueño del repo. Este repo es la UI (`apps/web`).
+- El API productivo es `https://mesa-api-z7ww.onrender.com`. No inventes rutas: contrasta con `contracts/mesa-openapi.json`.
+- Roles y pestañas fijas:
+  - Dueño Solo: Inicio, Vender, Productos, Ventas, Cuenta
+  - Dueño Colaborativo: Supervisar, Productos, Ventas, Empleados, Cuenta (sin Vender)
+  - Empleado: Vender, Fiados, Inventario, Mi Turno
+- Dueño en Colaborativo no vende (`ERROR_DUENO_NO_VENDE`). El empleado entra con código y cae en Vender.
+- Visual: botón negro primario 52px, CoDi `#FF6B00` 56px, foto o inicial, sin botones muertos.
+- WhatsApp: Opción A (wa.me + buzón in-app). El asistente de 3 pasos puede tener Omitir.
+- Cada POST relevante se confirma con un GET. Sin EAS en cada corrección menor: primero `tsc` y Expo Go.
+- MESA no toca el dinero: CoDi va a la cuenta Pey del dueño.

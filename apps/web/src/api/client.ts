@@ -1,21 +1,29 @@
 import type {
+  AttendanceListResponse,
+  AttendanceOut,
   AuthResponse,
   BusinessOut,
   CashCutOut,
   CodiIntentResponse,
+  CoverageOut,
   CreditOut,
   DaySessionOut,
   EmployeeOut,
   ExpenseOut,
   InventoryResult,
   MeResponse,
+  NotificationListResponse,
   PaymentIntentOut,
   PeyIntegrationOut,
+  PeyOnboardingStatus,
   ProductOut,
   ReportSummaryOut,
+  SaleCreateRequest,
   SaleOut,
+  SaleSyncResponse,
   StallOut,
   StockLevelOut,
+  WhatsAppStatusOut,
 } from "@/api/types";
 
 const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? "https://mesa-api-z7ww.onrender.com";
@@ -152,6 +160,23 @@ export const mesa = {
       return read.id === updated.id ? read : updated;
     });
   },
+  onboarding() {
+    return api<PeyOnboardingStatus>("/api/v1/businesses/me/onboarding-status");
+  },
+  seedDemo() {
+    return api<unknown>("/api/v1/businesses/me/seed-demo", "POST");
+  },
+  whatsapp() {
+    return api<WhatsAppStatusOut>("/api/v1/businesses/me/whatsapp");
+  },
+  connectWhatsapp(body: { whatsapp_number: string; whatsapp_api_token: string }) {
+    return api<WhatsAppStatusOut>("/api/v1/businesses/me/whatsapp", "PUT", body).then(() =>
+      api<WhatsAppStatusOut>("/api/v1/businesses/me/whatsapp"),
+    );
+  },
+  testWhatsapp() {
+    return api<Record<string, string>>("/api/v1/businesses/me/whatsapp/test", "POST");
+  },
   stalls() {
     return api<StallOut[]>("/api/v1/stalls");
   },
@@ -218,8 +243,11 @@ export const mesa = {
     const query = stallId ? `?stall_id=${stallId}` : "";
     return api<SaleOut[]>(`/api/v1/sales${query}`);
   },
-  createSale(body: unknown) {
+  createSale(body: SaleCreateRequest) {
     return postThenGet<SaleOut>("/api/v1/sales", body);
+  },
+  syncSales(sales: SaleCreateRequest[]) {
+    return api<SaleSyncResponse>("/api/v1/sales/sync", "POST", { sales });
   },
   codi(body: unknown) {
     return api<CodiIntentResponse>("/api/v1/payments/codi-intents", "POST", body).then(async (created) => {
@@ -273,6 +301,9 @@ export const mesa = {
   report() {
     return api<ReportSummaryOut>("/api/v1/reports/summary?period=today");
   },
+  dailyReport(reportDate?: string) {
+    return api<ReportSummaryOut>("/api/v1/reports/daily", "POST", reportDate ? { report_date: reportDate } : {});
+  },
   employees() {
     return api<EmployeeOut[]>("/api/v1/employees");
   },
@@ -286,6 +317,26 @@ export const mesa = {
       api<EmployeeOut>(`/api/v1/employees/${id}`),
     );
   },
+  attendance() {
+    return api<AttendanceListResponse>("/api/v1/attendance");
+  },
+  checkIn(workDate?: string) {
+    return api<AttendanceOut>("/api/v1/attendance/check-in", "POST", workDate ? { work_date: workDate } : {}).then(
+      async (created) => {
+        const list = await api<AttendanceListResponse>("/api/v1/attendance");
+        return list.items.find((item) => item.id === created.id) ?? created;
+      },
+    );
+  },
+  respondAttendance(response: "yes" | "no" | "late", workDate?: string) {
+    return api<CoverageOut | AttendanceOut>("/api/v1/attendance/respond", "POST", {
+      response,
+      ...(workDate ? { work_date: workDate } : {}),
+    });
+  },
+  notifications() {
+    return api<NotificationListResponse>("/api/v1/notifications");
+  },
   pey() {
     return api<PeyIntegrationOut>("/api/v1/integrations/pey");
   },
@@ -298,5 +349,13 @@ export const mesa = {
     return api<PeyIntegrationOut>("/api/v1/integrations/pey/bank-account", "POST", body).then(() =>
       api<PeyIntegrationOut>("/api/v1/integrations/pey"),
     );
+  },
+  saveWebhookSecret(secret: string) {
+    return api<PeyIntegrationOut>("/api/v1/integrations/pey/webhook-secret", "PUT", {
+      webhook_secret: secret,
+    }).then(() => api<PeyIntegrationOut>("/api/v1/integrations/pey"));
+  },
+  peyTest001() {
+    return api<PaymentIntentOut>("/api/v1/integrations/pey/test-001", "POST");
   },
 };

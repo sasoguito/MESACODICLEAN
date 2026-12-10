@@ -1,12 +1,13 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Linking, ScrollView, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import type { EmployeeOut, StallOut } from "@/api/types";
 import { useSession } from "@/auth/session";
 import { normalizeMxPhone } from "@/logic/money";
-import { ActionButton, Avatar, BackButton, Banner, Card, Field, Muted, Screen, Title, font } from "@/ui/ui";
+import { waMeUrl } from "@/logic/whatsappPrefs";
+import { ActionButton, Avatar, Banner, Card, Field, Muted, Screen, Title, font } from "@/ui/ui";
 
 export default function EmployeesScreen() {
   const { profile } = useSession();
@@ -15,6 +16,9 @@ export default function EmployeesScreen() {
   const [name, setName] = useState("");
   const [nickname, setNickname] = useState("");
   const [phone, setPhone] = useState("");
+  const [canSellFlag, setCanSellFlag] = useState(true);
+  const [canWaste, setCanWaste] = useState(true);
+  const [canMerchandise, setCanMerchandise] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -42,7 +46,6 @@ export default function EmployeesScreen() {
     return (
       <Screen>
         <View style={{ padding: 20, gap: 12 }}>
-          <BackButton fallback="/vender" />
           <Banner text="Los empleados no administran el equipo." />
           <ActionButton label="Volver a vender" onPress={() => router.replace("/vender")} />
         </View>
@@ -61,7 +64,9 @@ export default function EmployeesScreen() {
         nickname: nickname.trim(),
         phone: normalized,
         default_stall_id: stalls[0]?.id ?? null,
-        can_sell: true,
+        can_sell: canSellFlag,
+        can_log_waste_expense: canWaste,
+        can_log_merchandise: canMerchandise,
       });
       setEmployees(await mesa.employees());
       setNotice(`${created.full_name} entra con el código ${created.code}.`);
@@ -84,11 +89,20 @@ export default function EmployeesScreen() {
     }
   }
 
+  async function shareInvite(employee: EmployeeOut) {
+    const digits = employee.phone.replace(/\D/g, "").slice(-10);
+    const url = waMeUrl(
+      digits,
+      `Hola ${employee.nickname}, tu código MESA es ${employee.code}. Entras directo a Vender.`,
+    );
+    await Linking.openURL(url);
+  }
+
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, maxWidth: 480, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
-        <BackButton fallback="/" />
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
         <Title>Empleados</Title>
+        <Banner text="La API aún no expone PATCH de empleados; aquí creas, regeneras código y compartes por WhatsApp." />
         {error ? <Banner tone="error" text={error} /> : null}
         {notice ? <Banner tone="ok" text={notice} /> : null}
         {employees.map((employee) => (
@@ -97,15 +111,31 @@ export default function EmployeesScreen() {
               <Avatar name={employee.full_name} photoUrl={employee.photo_url} size={48} />
               <View style={{ flex: 1 }}>
                 <Text style={{ fontFamily: font.semibold, fontSize: 16 }}>{employee.full_name}</Text>
-                <Muted>{`Código ${employee.code}`}</Muted>
+                <Muted>{`Código ${employee.code} · ${employee.status}`}</Muted>
               </View>
             </View>
             <ActionButton tone="outline" label="Nuevo código" onPress={() => regenerate(employee.id)} />
+            <ActionButton tone="outline" label="Invitar por WhatsApp" onPress={() => shareInvite(employee)} />
           </Card>
         ))}
         <Field label="Nombre" value={name} onChangeText={setName} />
         <Field label="Apodo" value={nickname} onChangeText={setNickname} />
         <Field label="Teléfono" keyboardType="phone-pad" value={phone} onChangeText={setPhone} />
+        <ActionButton
+          tone={canSellFlag ? "black" : "outline"}
+          label={canSellFlag ? "Puede vender: sí" : "Puede vender: no"}
+          onPress={async () => setCanSellFlag((value) => !value)}
+        />
+        <ActionButton
+          tone={canWaste ? "black" : "outline"}
+          label={canWaste ? "Merma/gastos: sí" : "Merma/gastos: no"}
+          onPress={async () => setCanWaste((value) => !value)}
+        />
+        <ActionButton
+          tone={canMerchandise ? "black" : "outline"}
+          label={canMerchandise ? "Entradas: sí" : "Entradas: no"}
+          onPress={async () => setCanMerchandise((value) => !value)}
+        />
         <ActionButton label="Crear empleado" onPress={create} />
       </ScrollView>
     </Screen>
