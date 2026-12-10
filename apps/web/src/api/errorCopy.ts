@@ -33,6 +33,8 @@ export const COPY: Record<string, string> = {
   DAY_SESSION_CLOSED: "El día ya está cerrado.",
   DAY_SESSION_OPEN: "Ya hay un día abierto en este puesto.",
   STALL_REQUIRED: "Elige un puesto.",
+  STALL_HAS_OPEN_DAY: "Cierra el día abierto de este puesto antes de desactivarlo.",
+  LAST_ACTIVE_STALL: "No puedes desactivar el último puesto activo.",
   PRODUCT_UNAVAILABLE: "Ese producto no está disponible.",
   INSUFFICIENT_STOCK: "No hay suficiente inventario.",
 };

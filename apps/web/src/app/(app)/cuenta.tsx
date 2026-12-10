@@ -1,12 +1,22 @@
 import { router, useFocusEffect, type Href } from "expo-router";
-import { useCallback, useState, type ReactNode } from "react";
-import { Alert, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { Alert, Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
-import type { NotificationOut, PeyOnboardingStatus, WhatsAppStatusOut } from "@/api/types";
+import type {
+  DaySessionOut,
+  EmployeeOut,
+  NotificationOut,
+  PeyOnboardingStatus,
+  StallOut,
+  WhatsAppStatusOut,
+} from "@/api/types";
 import { useSession } from "@/auth/session";
+import { hapticError, hapticLight } from "@/logic/haptics";
+import { canDeactivateStall } from "@/logic/stallRules";
 import { WHATSAPP_TESTED_LABEL, loadWhatsAppPrefs } from "@/logic/whatsappPrefs";
 import { Pill } from "@/ui/Pill";
+import { Sheet } from "@/ui/Sheet";
 import { Toast } from "@/ui/Toast";
 import { ActionButton, Avatar, Banner, Screen, Title } from "@/ui/ui";
 import { color, fontFamily, radius, space, type as typography } from "@/ui/theme";
@@ -41,6 +51,12 @@ export default function AccountScreen() {
   const [mode, setMode] = useState(profile?.business.mode ?? "solo");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [stalls, setStalls] = useState<StallOut[]>([]);
+  const [employees, setEmployees] = useState<EmployeeOut[]>([]);
+  const [openSessions, setOpenSessions] = useState<DaySessionOut[]>([]);
+  const [togglingStallId, setTogglingStallId] = useState<string | null>(null);
+  const [pendingDeactivate, setPendingDeactivate] = useState<StallOut | null>(null);
+  const [deactivateWarnings, setDeactivateWarnings] = useState<string[]>([]);
 
   const load = useCallback(() => {
     if (!profile || profile.user.role !== "owner") return undefined;
@@ -50,13 +66,19 @@ export default function AccountScreen() {
       mesa.whatsapp().catch(() => null),
       mesa.notifications().catch(() => ({ items: [] as NotificationOut[] })),
       loadWhatsAppPrefs(),
+      mesa.stalls().catch(() => [] as StallOut[]),
+      mesa.employees().catch(() => [] as EmployeeOut[]),
+      mesa.sessions().catch(() => [] as DaySessionOut[]),
     ])
-      .then(([peyStatus, waStatus, inbox, prefs]) => {
+      .then(([peyStatus, waStatus, inbox, prefs, stallList, employeeList, sessionList]) => {
         if (!alive) return;
         if (peyStatus) setOnboarding(peyStatus);
         if (waStatus) setWhatsapp(waStatus);
         setNotes(inbox.items.slice(0, 5));
         setLocalTested(prefs.tested);
+        setStalls(stallList);
+        setEmployees(employeeList);
+        setOpenSessions(sessionList);
       })
       .catch((err: unknown) => {
         if (alive) setError(err instanceof ApiError ? err.message : "No se pudo leer la cuenta.");
@@ -67,6 +89,10 @@ export default function AccountScreen() {
   }, [profile]);
 
   useFocusEffect(load);
+
+  const orderedStalls = useMemo(() => {
+    return [...stalls].sort((a, b) => Number(b.is_active) - Number(a.is_active) || a.name.localeCompare(b.name));
+  }, [stalls]);
 
   if (!profile) return null;
 
@@ -89,6 +115,45 @@ export default function AccountScreen() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo cargar el demo.");
     }
+  }
+
+  async function applyStallActive(stall: StallOut, next: boolean) {
+    if (togglingStallId) return;
+    setError("");
+    setTogglingStallId(stall.id);
+    try {
+      const updated = await mesa.updateStall(stall.id, { is_active: next });
+      setStalls((list) => list.map((item) => (item.id === updated.id ? updated : item)));
+      setNotice(next ? `${updated.name} está activo.` : `${updated.name} quedó inactivo.`);
+      void hapticLight();
+      setPendingDeactivate(null);
+      setDeactivateWarnings([]);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo actualizar el puesto.");
+      void hapticError();
+    } finally {
+      setTogglingStallId(null);
+    }
+  }
+
+  function onStallSwitch(stall: StallOut, next: boolean) {
+    if (next) {
+      void applyStallActive(stall, true);
+      return;
+    }
+    const check = canDeactivateStall({
+      stall,
+      stalls,
+      openSessions,
+      employees,
+    });
+    if (!check.ok) {
+      setError(check.reason);
+      void hapticError();
+      return;
+    }
+    setDeactivateWarnings(check.warnings);
+    setPendingDeactivate(stall);
   }
 
   async function exit() {
@@ -193,6 +258,41 @@ export default function AccountScreen() {
               </Pressable>
             </Section>
 
+            <Section title="Mis puestos">
+              {orderedStalls.length === 0 ? (
+                <Text style={[typography.body, { color: color.muted }]}>Aún no hay puestos.</Text>
+              ) : (
+                orderedStalls.map((stall) => (
+                  <View
+                    key={stall.id}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: space[12],
+                      opacity: stall.is_active ? 1 : 0.55,
+                      paddingVertical: space[4],
+                    }}>
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Text style={[typography.label, { fontFamily: fontFamily.semibold }]} numberOfLines={1}>
+                        {stall.name}
+                      </Text>
+                      <Pill label={stall.is_active ? "Activo" : "Inactivo"} tone={stall.is_active ? "ok" : "neutral"} />
+                    </View>
+                    <Switch
+                      accessibilityLabel={
+                        stall.is_active ? `Desactivar ${stall.name}` : `Reactivar ${stall.name}`
+                      }
+                      value={stall.is_active}
+                      disabled={togglingStallId === stall.id}
+                      onValueChange={(next) => onStallSwitch(stall, next)}
+                      trackColor={{ false: color.line, true: color.okSoft }}
+                      thumbColor={stall.is_active ? color.ok : color.muted}
+                    />
+                  </View>
+                ))
+              )}
+            </Section>
+
             <Section title="Cobros con Pey">
               <Text style={typography.body}>{onboarding?.state_label ?? "Pey sin configurar"}</Text>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[8] }}>
@@ -264,6 +364,40 @@ export default function AccountScreen() {
           <ActionButton tone="outline" label="Cerrar sesión" onPress={confirmSignOut} />
         </Section>
       </ScrollView>
+
+      <Sheet
+        visible={Boolean(pendingDeactivate)}
+        onClose={() => {
+          if (togglingStallId) return;
+          setPendingDeactivate(null);
+          setDeactivateWarnings([]);
+        }}
+        title="Desactivar puesto"
+        accessibilityLabel="Confirmar desactivar puesto">
+        <Text style={typography.body}>
+          ¿Desactivar {pendingDeactivate?.name}? Dejará de aparecer en Vender e Inventario.
+        </Text>
+        {deactivateWarnings.map((warning) => (
+          <Banner key={warning} tone="error" text={warning} />
+        ))}
+        <ActionButton
+          tone="danger"
+          label="Desactivar"
+          disabled={Boolean(togglingStallId)}
+          onPress={() => {
+            if (pendingDeactivate) void applyStallActive(pendingDeactivate, false);
+          }}
+        />
+        <ActionButton
+          tone="outline"
+          label="Cancelar"
+          disabled={Boolean(togglingStallId)}
+          onPress={() => {
+            setPendingDeactivate(null);
+            setDeactivateWarnings([]);
+          }}
+        />
+      </Sheet>
     </Screen>
   );
 }

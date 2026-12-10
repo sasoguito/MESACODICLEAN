@@ -294,6 +294,11 @@ export const mesa = {
   createStall(body: { name: string; address?: string | null }) {
     return postThenGet<StallOut>("/api/v1/stalls", body);
   },
+  updateStall(id: string, body: { name?: string | null; address?: string | null; is_active?: boolean | null }) {
+    return api<StallOut>(`/api/v1/stalls/${id}`, "PATCH", body).then(() =>
+      api<StallOut>(`/api/v1/stalls/${id}`),
+    );
+  },
   products() {
     return api<ProductOut[]>("/api/v1/products");
   },
