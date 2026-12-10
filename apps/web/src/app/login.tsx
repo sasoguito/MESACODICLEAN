@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ApiError, mesa } from "@/api/client";
 import { useSession } from "@/auth/session";
+import { PasswordField } from "@/ui/PasswordField";
 import { ActionButton, Banner, Field, Screen } from "@/ui/ui";
 import { color, fontFamily, space, type as typography } from "@/ui/theme";
 
@@ -67,9 +68,8 @@ export default function LoginScreen() {
           value={email}
           onChangeText={setEmail}
         />
-        <Field
+        <PasswordField
           label="Contraseña"
-          secureTextEntry
           textContentType="password"
           autoComplete="password"
           value={password}
