@@ -114,10 +114,11 @@ export function ActionButton({
 }: {
   label: string;
   onPress: () => void | Promise<void>;
-  tone?: "black" | "codi" | "outline";
+  tone?: "black" | "codi" | "outline" | "danger";
   disabled?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
+  const spinnerColor = tone === "outline" ? color.ink : color.bg;
   return (
     <Pressable
       accessibilityRole="button"
@@ -132,11 +133,17 @@ export function ActionButton({
       }}
       style={[
         styles.button,
-        tone === "codi" ? styles.codi : tone === "outline" ? styles.outline : styles.black,
+        tone === "codi"
+          ? styles.codi
+          : tone === "outline"
+            ? styles.outline
+            : tone === "danger"
+              ? styles.danger
+              : styles.black,
         (disabled || busy) && styles.disabled,
       ]}>
       {busy ? (
-        <ActivityIndicator color={tone === "outline" ? color.ink : color.bg} />
+        <ActivityIndicator color={spinnerColor} />
       ) : (
         <Text
           maxFontSizeMultiplier={1.4}
@@ -276,6 +283,7 @@ const styles = StyleSheet.create({
   black: { backgroundColor: color.ink },
   codi: { backgroundColor: color.codi, height: size.codiHeight },
   outline: { backgroundColor: color.bg, borderWidth: 1, borderColor: color.ink },
+  danger: { backgroundColor: color.danger },
   disabled: { opacity: 0.55 },
   buttonText: { color: color.bg, fontFamily: fontFamily.semibold, fontSize: 17 },
   outlineText: { color: color.ink },
