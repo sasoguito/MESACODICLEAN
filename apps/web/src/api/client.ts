@@ -315,7 +315,7 @@ export const mesa = {
       api<ProductOut>(`/api/v1/products/${id}`),
     );
   },
-  /** DELETE /api/v1/products/{id} → 204 (deactivate_product). */
+  /** Baja de producto (DELETE → 204, operationId deactivate_product). */
   deleteProduct(id: string) {
     return api<void>(`/api/v1/products/${id}`, "DELETE");
   },
