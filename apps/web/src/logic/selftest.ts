@@ -44,3 +44,4 @@ assert(decideBootFailure({ status: 503, code: "HTTP_503" }, false).action === "o
 assert(decideBootFailure({ status: 503, code: "HTTP_503" }, true).action === "use_cache", "5xx con cache");
 
 console.log("ok");
+
