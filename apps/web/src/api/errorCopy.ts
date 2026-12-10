@@ -35,6 +35,11 @@ export const COPY: Record<string, string> = {
   STALL_REQUIRED: "Elige un puesto.",
   PRODUCT_UNAVAILABLE: "Ese producto no está disponible.",
   INSUFFICIENT_STOCK: "No hay suficiente inventario.",
+  PRODUCT_HAS_SALES: "Este producto tiene ventas. No se puede eliminar; márcalo agotado.",
+  PRODUCT_HAS_HISTORY: "Este producto tiene historial. No se puede eliminar; márcalo agotado.",
+  PRODUCT_IN_USE: "Este producto está en uso. No se puede eliminar; márcalo agotado.",
+  CANNOT_DELETE_PRODUCT: "No se pudo eliminar el producto. Prueba marcarlo agotado.",
+  PRODUCT_REFERENCED: "Este producto está ligado a ventas o inventario. Márcalo agotado.",
 };
 
 export function fallbackByStatus(status: number): string {
