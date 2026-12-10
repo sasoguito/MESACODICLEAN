@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect, type Href } from "expo-router";
-import { useCallback, useEffect, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useMemo, useState, type ComponentProps } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
@@ -9,8 +9,11 @@ import { useSession } from "@/auth/session";
 import { WeeklyCutsPanel } from "@/features/sales/WeeklyCutsPanel";
 import { guideSteps } from "@/logic/guide";
 import { hapticError } from "@/logic/haptics";
+import { formatCents } from "@/logic/money";
+import { bestDay, byRecentDays } from "@/logic/salesAnalytics";
 import { lastDaysBounds } from "@/logic/salesPeriod";
 import { homeTitle } from "@/logic/tabs";
+import { BarChart } from "@/ui/BarChart";
 import { ErrorState } from "@/ui/ErrorState";
 import { Money } from "@/ui/Money";
 import { Pill } from "@/ui/Pill";
@@ -38,19 +41,33 @@ export default function HomeScreen() {
   const [cuts, setCuts] = useState<CashCutOut[]>([]);
   const [stalls, setStalls] = useState<StallOut[]>([]);
   const [saleYmds, setSaleYmds] = useState<string[]>([]);
+  const [weekSales, setWeekSales] = useState<SaleOut[]>([]);
+  const [chartsLoading, setChartsLoading] = useState(false);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
 
+  const timezone = profile?.business.timezone || "America/Mexico_City";
+  const weekChart = useMemo(() => byRecentDays(weekSales, timezone, 7), [weekSales, timezone]);
+  const peak = useMemo(() => bestDay(weekSales, timezone), [weekSales, timezone]);
+
   const fetchHome = useCallback(async () => {
-    const range = lastDaysBounds(28);
-    const [items, summary, peyStatus, cutList, stallList, sales] = await Promise.all([
+    const weekRange = lastDaysBounds(7);
+    const monthRange = lastDaysBounds(28);
+    setChartsLoading(true);
+    const [items, summary, peyStatus, cutList, stallList, weekList, monthList] = await Promise.all([
       mesa.products(),
       mesa.report(),
       mesa.onboarding().catch(() => null),
       mesa.cashCuts().catch(() => [] as CashCutOut[]),
       mesa.stalls().catch(() => [] as StallOut[]),
+      mesa.salesPaged(undefined, {
+        dateFrom: weekRange.fromIso,
+        dateTo: weekRange.toIso,
+        pageSize: 200,
+        max: 2000,
+      }),
       mesa
-        .sales(undefined, { dateFrom: range.fromIso, dateTo: range.toIso, limit: 500 })
+        .sales(undefined, { dateFrom: monthRange.fromIso, dateTo: monthRange.toIso, limit: 500 })
         .catch(() => [] as SaleOut[]),
     ]);
     setProducts(items.length);
@@ -58,12 +75,13 @@ export default function HomeScreen() {
     setOnboarding(peyStatus);
     setCuts(cutList);
     setStalls(stallList.filter((stall) => stall.is_active));
-    const tz = "America/Mexico_City";
+    setWeekSales(weekList);
+    setChartsLoading(false);
     const days = new Set<string>();
-    for (const sale of sales) {
+    for (const sale of monthList) {
       days.add(
         new Intl.DateTimeFormat("en-CA", {
-          timeZone: tz,
+          timeZone: timezone,
           year: "numeric",
           month: "2-digit",
           day: "2-digit",
@@ -71,7 +89,7 @@ export default function HomeScreen() {
       );
     }
     setSaleYmds(Array.from(days));
-  }, []);
+  }, [timezone]);
 
   const load = useCallback(() => {
     let alive = true;
@@ -176,6 +194,24 @@ export default function HomeScreen() {
               <Money cents={report?.utility_cents ?? 0} size="label" />
             </View>
           </View>
+        </Card>
+
+        <Card>
+          <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>Tu mejor día</Text>
+          <Text style={[typography.caption, { color: color.muted }]}>
+            {peak
+              ? `${peak.label} · ${formatCents(peak.value)} (últimos 7 días)`
+              : "Últimos 7 días"}
+          </Text>
+          <BarChart
+            data={weekChart}
+            format={formatCents}
+            height={120}
+            loading={chartsLoading}
+            accessibilityLabel={
+              peak ? `Mejor día: ${peak.label}, ${formatCents(peak.value)}` : "Ventas de la semana"
+            }
+          />
         </Card>
 
         {porConciliar > 0 ? (

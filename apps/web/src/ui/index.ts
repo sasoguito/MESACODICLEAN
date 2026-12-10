@@ -26,6 +26,7 @@ export { Sheet } from "@/ui/Sheet";
 export { ListRow } from "@/ui/ListRow";
 export { IconButton } from "@/ui/IconButton";
 export { PasswordField } from "@/ui/PasswordField";
+export { BarChart } from "@/ui/BarChart";
 export { OfflinePill } from "@/ui/OfflinePill";
 export { Toast } from "@/ui/Toast";
 export { WizardProgress } from "@/ui/WizardProgress";
