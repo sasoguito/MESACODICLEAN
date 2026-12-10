@@ -1,14 +1,18 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect, type Href } from "expo-router";
-import { useCallback, useEffect, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useMemo, useState, type ComponentProps } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
-import type { PeyOnboardingStatus, ReportSummaryOut } from "@/api/types";
+import type { PeyOnboardingStatus, ReportSummaryOut, SaleOut } from "@/api/types";
 import { useSession } from "@/auth/session";
 import { guideSteps } from "@/logic/guide";
 import { hapticError } from "@/logic/haptics";
+import { formatCents } from "@/logic/money";
+import { bestDay, byRecentDays } from "@/logic/salesAnalytics";
+import { lastDaysBounds } from "@/logic/salesPeriod";
 import { homeTitle } from "@/logic/tabs";
+import { BarChart } from "@/ui/BarChart";
 import { ErrorState } from "@/ui/ErrorState";
 import { Money } from "@/ui/Money";
 import { Pill } from "@/ui/Pill";
@@ -33,18 +37,34 @@ export default function HomeScreen() {
   const [products, setProducts] = useState(0);
   const [report, setReport] = useState<ReportSummaryOut | null>(null);
   const [onboarding, setOnboarding] = useState<PeyOnboardingStatus | null>(null);
+  const [weekSales, setWeekSales] = useState<SaleOut[]>([]);
+  const [chartsLoading, setChartsLoading] = useState(false);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
 
+  const timezone = profile?.business.timezone || "America/Mexico_City";
+  const weekChart = useMemo(() => byRecentDays(weekSales, timezone, 7), [weekSales, timezone]);
+  const peak = useMemo(() => bestDay(weekSales, timezone), [weekSales, timezone]);
+
   const fetchHome = useCallback(async () => {
-    const [items, summary, peyStatus] = await Promise.all([
+    const range = lastDaysBounds(7);
+    setChartsLoading(true);
+    const [items, summary, peyStatus, sales] = await Promise.all([
       mesa.products(),
       mesa.report(),
       mesa.onboarding().catch(() => null),
+      mesa.salesPaged(undefined, {
+        dateFrom: range.fromIso,
+        dateTo: range.toIso,
+        pageSize: 200,
+        max: 2000,
+      }),
     ]);
     setProducts(items.length);
     setReport(summary);
     setOnboarding(peyStatus);
+    setWeekSales(sales);
+    setChartsLoading(false);
   }, []);
 
   const load = useCallback(() => {
@@ -136,6 +156,24 @@ export default function HomeScreen() {
               <Money cents={report?.utility_cents ?? 0} size="label" />
             </View>
           </View>
+        </Card>
+
+        <Card>
+          <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>Tu mejor día</Text>
+          <Text style={[typography.caption, { color: color.muted }]}>
+            {peak
+              ? `${peak.label} · ${formatCents(peak.value)} (últimos 7 días)`
+              : "Últimos 7 días"}
+          </Text>
+          <BarChart
+            data={weekChart}
+            format={formatCents}
+            height={120}
+            loading={chartsLoading}
+            accessibilityLabel={
+              peak ? `Mejor día: ${peak.label}, ${formatCents(peak.value)}` : "Ventas de la semana"
+            }
+          />
         </Card>
 
         {porConciliar > 0 ? (

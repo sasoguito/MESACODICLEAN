@@ -18,13 +18,21 @@ import { useSession } from "@/auth/session";
 import { hapticError, hapticSuccess } from "@/logic/haptics";
 import { formatCents, isDayOpen, pesosToCents } from "@/logic/money";
 import {
+  bestDay,
+  byHour,
+  byStall,
+  byWeekday,
+} from "@/logic/salesAnalytics";
+import {
   formatSaleTime,
   isPorConciliar,
+  lastDaysBounds,
   paymentMethodIcon,
   salesPeriodBounds,
   type SalesPeriod,
 } from "@/logic/salesPeriod";
 import { loadWhatsAppPrefs, waMeUrl } from "@/logic/whatsappPrefs";
+import { BarChart } from "@/ui/BarChart";
 import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState } from "@/ui/ErrorState";
 import { Money } from "@/ui/Money";
@@ -63,13 +71,29 @@ export default function SalesScreen() {
   const [reportText, setReportText] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [chartDays, setChartDays] = useState<7 | 30>(7);
+  const [chartSales, setChartSales] = useState<SaleOut[]>([]);
+  const [chartsLoading, setChartsLoading] = useState(false);
 
   const bounds = useMemo(() => salesPeriodBounds(period), [period]);
+  const timezone = profile?.business.timezone || "America/Mexico_City";
+  const stallNames = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const stall of stalls) map[stall.id] = stall.name;
+    return map;
+  }, [stalls]);
+
+  const weekdayChart = useMemo(() => byWeekday(chartSales, timezone), [chartSales, timezone]);
+  const hourChart = useMemo(() => byHour(chartSales, timezone), [chartSales, timezone]);
+  const stallChart = useMemo(() => byStall(chartSales, stallNames), [chartSales, stallNames]);
+  const best = useMemo(() => bestDay(chartSales, timezone), [chartSales, timezone]);
 
   const fetchLists = useCallback(async () => {
     setDue((current) => current || new Date(Date.now() + 86400000).toISOString().slice(0, 10));
     const range = salesPeriodBounds(period);
-    const [stallList, productList, saleList, creditList, expenseList, cutList, periodSummary, todaySummary] =
+    const chartRange = lastDaysBounds(chartDays);
+    setChartsLoading(true);
+    const [stallList, productList, saleList, creditList, expenseList, cutList, periodSummary, todaySummary, chartList] =
       await Promise.all([
         mesa.stalls(),
         mesa.products(),
@@ -79,6 +103,12 @@ export default function SalesScreen() {
         mesa.cashCuts(),
         mesa.report(range.reportPeriod).catch(() => mesa.report("today")),
         mesa.report("today"),
+        mesa.salesPaged(undefined, {
+          dateFrom: chartRange.fromIso,
+          dateTo: chartRange.toIso,
+          pageSize: 200,
+          max: 2000,
+        }),
       ]);
     const active = stallList.filter((stall) => stall.is_active);
     setStalls(active);
@@ -91,10 +121,12 @@ export default function SalesScreen() {
     setCuts(cutList);
     setSummary(periodSummary);
     setCutSummary(todaySummary);
+    setChartSales(chartList);
+    setChartsLoading(false);
     setReportText(
       `${formatCents(periodSummary.sales.total_cents)} en ${periodSummary.sales.sales_count} ventas. Gastos ${formatCents(periodSummary.expenses.total_cents)}. Merma ${periodSummary.waste.units} pzas. Utilidad ${formatCents(periodSummary.utility_cents)}.`,
     );
-  }, [period, profile?.employee?.default_stall_id]);
+  }, [period, chartDays, profile?.employee?.default_stall_id]);
 
   const load = useCallback(() => {
     let alive = true;
@@ -494,8 +526,74 @@ export default function SalesScreen() {
         ) : null}
 
         {segment === "reportes" ? (
-          <View style={{ gap: space[12] }}>
+          <View style={{ gap: space[16] }}>
             <Banner text={reportText || "Cargando el reporte."} />
+            <View style={{ flexDirection: "row", gap: space[8] }}>
+              {([7, 30] as const).map((days) => {
+                const on = chartDays === days;
+                return (
+                  <Pressable
+                    key={days}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Últimos ${days} días`}
+                    onPress={() => setChartDays(days)}
+                    style={{
+                      flex: 1,
+                      minHeight: 44,
+                      borderRadius: radius.control,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: on ? color.ink : color.surface,
+                    }}>
+                    <Text
+                      style={{
+                        fontFamily: fontFamily.semibold,
+                        color: on ? color.bg : color.ink,
+                      }}>
+                      {days} días
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {best ? (
+              <Text style={[typography.body, { color: color.muted }]}>
+                Mejor día: {best.label} · {formatCents(best.value)}
+              </Text>
+            ) : null}
+            <View style={{ gap: space[8] }}>
+              <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>Por día de la semana</Text>
+              <BarChart
+                data={weekdayChart}
+                format={formatCents}
+                loading={chartsLoading}
+                accessibilityLabel={
+                  best ? `Mejor día: ${best.label}, ${formatCents(best.value)}` : "Ventas por día"
+                }
+              />
+            </View>
+            <View style={{ gap: space[8] }}>
+              <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>Por hora</Text>
+              <BarChart data={hourChart} format={formatCents} loading={chartsLoading} height={120} />
+            </View>
+            <View style={{ gap: space[8] }}>
+              <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>Por puesto</Text>
+              <BarChart data={stallChart} format={formatCents} loading={chartsLoading} />
+            </View>
+            <View style={{ gap: space[8] }}>
+              <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>Top productos</Text>
+              {summary?.top_products && summary.top_products.length > 0 ? (
+                summary.top_products.slice(0, 5).map((item, index) => (
+                  <Text key={`${item.product_id ?? item.name ?? index}`} style={typography.body}>
+                    {(item.name || item.product_name || "Producto").trim()} ·{" "}
+                    {formatCents(item.total_cents ?? 0)}
+                    {item.units != null ? ` · ${item.units} pzas` : ""}
+                  </Text>
+                ))
+              ) : (
+                <EmptyState title="Sin top productos" message="Aún no hay desglose en el resumen." />
+              )}
+            </View>
             <ActionButton label="Compartir corte por WhatsApp" onPress={shareReport} />
           </View>
         ) : null}

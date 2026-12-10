@@ -361,15 +361,38 @@ export const mesa = {
   },
   sales(
     stallId?: string,
-    opts?: { dateFrom?: string; dateTo?: string; limit?: number },
+    opts?: { dateFrom?: string; dateTo?: string; limit?: number; offset?: number },
   ) {
     const params = new URLSearchParams();
     if (stallId) params.set("stall_id", stallId);
     if (opts?.dateFrom) params.set("date_from", opts.dateFrom);
     if (opts?.dateTo) params.set("date_to", opts.dateTo);
     if (opts?.limit != null) params.set("limit", String(opts.limit));
+    if (opts?.offset != null) params.set("offset", String(opts.offset));
     const query = params.toString();
     return api<SaleOut[]>(`/api/v1/sales${query ? `?${query}` : ""}`);
+  },
+  /** Página ventas hasta agotar o tope de seguridad (2 000). */
+  async salesPaged(
+    stallId?: string,
+    opts?: { dateFrom?: string; dateTo?: string; pageSize?: number; max?: number },
+  ) {
+    const pageSize = opts?.pageSize ?? 200;
+    const max = opts?.max ?? 2000;
+    const all: SaleOut[] = [];
+    let offset = 0;
+    while (all.length < max) {
+      const batch = await this.sales(stallId, {
+        dateFrom: opts?.dateFrom,
+        dateTo: opts?.dateTo,
+        limit: pageSize,
+        offset,
+      });
+      all.push(...batch);
+      if (batch.length < pageSize) break;
+      offset += pageSize;
+    }
+    return all.slice(0, max);
   },
   createSale(body: SaleCreateRequest) {
     return createSaleOnce(body, {
