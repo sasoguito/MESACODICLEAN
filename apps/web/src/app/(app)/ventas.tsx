@@ -31,6 +31,7 @@ import {
   salesPeriodBounds,
   type SalesPeriod,
 } from "@/logic/salesPeriod";
+import { WeeklyCutsPanel } from "@/features/sales/WeeklyCutsPanel";
 import { loadWhatsAppPrefs, waMeUrl } from "@/logic/whatsappPrefs";
 import { BarChart } from "@/ui/BarChart";
 import { EmptyState } from "@/ui/EmptyState";
@@ -511,17 +512,24 @@ export default function SalesScreen() {
 
             <ActionButton label="Cerrar día" onPress={closeDay} />
 
-            {cuts.length > 0 ? (
-              <View style={{ gap: space[8] }}>
-                <Text style={typography.caption}>Cortes recientes</Text>
-                {cuts.slice(0, 5).map((cut) => (
-                  <Text key={cut.id} style={[typography.body, { color: color.muted }]}>
-                    {cut.result} · contado {formatCents(cut.counted_cash_cents)} · diff{" "}
-                    {formatCents(cut.difference_cents)}
-                  </Text>
-                ))}
-              </View>
-            ) : null}
+            <View style={{ gap: space[8] }}>
+              <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>
+                Supervisión por semana
+              </Text>
+              <WeeklyCutsPanel
+                cuts={cuts}
+                stalls={stalls}
+                timezone={profile?.business.timezone || "America/Mexico_City"}
+                saleYmds={sales.map((sale) =>
+                  new Intl.DateTimeFormat("en-CA", {
+                    timeZone: profile?.business.timezone || "America/Mexico_City",
+                    year: "numeric",
+                    month: "2-digit",
+                    day: "2-digit",
+                  }).format(new Date(sale.created_at)),
+                )}
+              />
+            </View>
           </View>
         ) : null}
 

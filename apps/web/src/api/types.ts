@@ -163,6 +163,7 @@ export type ExpenseOut = {
 
 export type CashCutOut = {
   id: string;
+  business_id?: string;
   day_session_id: string;
   stall_id: string;
   expected_cash_cents: number;
@@ -171,6 +172,8 @@ export type CashCutOut = {
   counted_cash_cents: number;
   difference_cents: number;
   result: string;
+  reason?: string | null;
+  closed_by_user_id?: string | null;
   created_at: string;
 };
 

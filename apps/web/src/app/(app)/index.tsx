@@ -4,8 +4,9 @@ import { useCallback, useEffect, useMemo, useState, type ComponentProps } from "
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
-import type { PeyOnboardingStatus, ReportSummaryOut, SaleOut } from "@/api/types";
+import type { CashCutOut, PeyOnboardingStatus, ReportSummaryOut, SaleOut, StallOut } from "@/api/types";
 import { useSession } from "@/auth/session";
+import { WeeklyCutsPanel } from "@/features/sales/WeeklyCutsPanel";
 import { guideSteps } from "@/logic/guide";
 import { hapticError } from "@/logic/haptics";
 import { formatCents } from "@/logic/money";
@@ -37,6 +38,9 @@ export default function HomeScreen() {
   const [products, setProducts] = useState(0);
   const [report, setReport] = useState<ReportSummaryOut | null>(null);
   const [onboarding, setOnboarding] = useState<PeyOnboardingStatus | null>(null);
+  const [cuts, setCuts] = useState<CashCutOut[]>([]);
+  const [stalls, setStalls] = useState<StallOut[]>([]);
+  const [saleYmds, setSaleYmds] = useState<string[]>([]);
   const [weekSales, setWeekSales] = useState<SaleOut[]>([]);
   const [chartsLoading, setChartsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -47,25 +51,45 @@ export default function HomeScreen() {
   const peak = useMemo(() => bestDay(weekSales, timezone), [weekSales, timezone]);
 
   const fetchHome = useCallback(async () => {
-    const range = lastDaysBounds(7);
+    const weekRange = lastDaysBounds(7);
+    const monthRange = lastDaysBounds(28);
     setChartsLoading(true);
-    const [items, summary, peyStatus, sales] = await Promise.all([
+    const [items, summary, peyStatus, cutList, stallList, weekList, monthList] = await Promise.all([
       mesa.products(),
       mesa.report(),
       mesa.onboarding().catch(() => null),
+      mesa.cashCuts().catch(() => [] as CashCutOut[]),
+      mesa.stalls().catch(() => [] as StallOut[]),
       mesa.salesPaged(undefined, {
-        dateFrom: range.fromIso,
-        dateTo: range.toIso,
+        dateFrom: weekRange.fromIso,
+        dateTo: weekRange.toIso,
         pageSize: 200,
         max: 2000,
       }),
+      mesa
+        .sales(undefined, { dateFrom: monthRange.fromIso, dateTo: monthRange.toIso, limit: 500 })
+        .catch(() => [] as SaleOut[]),
     ]);
     setProducts(items.length);
     setReport(summary);
     setOnboarding(peyStatus);
-    setWeekSales(sales);
+    setCuts(cutList);
+    setStalls(stallList.filter((stall) => stall.is_active));
+    setWeekSales(weekList);
     setChartsLoading(false);
-  }, []);
+    const days = new Set<string>();
+    for (const sale of monthList) {
+      days.add(
+        new Intl.DateTimeFormat("en-CA", {
+          timeZone: timezone,
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(new Date(sale.created_at)),
+      );
+    }
+    setSaleYmds(Array.from(days));
+  }, [timezone]);
 
   const load = useCallback(() => {
     let alive = true;
@@ -134,6 +158,20 @@ export default function HomeScreen() {
 
         {profile.business.mode === "colaborativo" ? (
           <Banner text="En Colaborativo supervisas. Quien vende es el empleado con su código." />
+        ) : null}
+
+        {profile.business.mode === "colaborativo" ? (
+          <Card>
+            <Text style={[typography.label, { fontFamily: fontFamily.semibold, marginBottom: space[8] }]}>
+              Cortes por semana
+            </Text>
+            <WeeklyCutsPanel
+              cuts={cuts}
+              stalls={stalls}
+              timezone={profile.business.timezone || "America/Mexico_City"}
+              saleYmds={saleYmds}
+            />
+          </Card>
         ) : null}
 
         <Card>
