@@ -133,7 +133,6 @@ export default function EmployeesScreen() {
     <Screen>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
         <Title>Empleados</Title>
-        <Banner text="La API aún no expone PATCH de empleados; aquí creas, regeneras código y compartes por WhatsApp." />
         {error ? <Banner tone="error" text={error} /> : null}
         {notice ? <Banner tone="ok" text={notice} /> : null}
         {employees.map((employee) => (
