@@ -1,0 +1,34 @@
+# Empleado: modo avión → venta en cola → reconexión → sincroniza.
+# Requiere Android (setAirplaneMode). Corre: maestro test -e APP_ID=… .maestro/empleado_offline.yaml
+appId: ${APP_ID}
+tags:
+  - mesa
+  - offline
+  - android
+---
+- runFlow:
+    file: common/login_employee.yaml
+- runFlow:
+    file: common/open_day_if_needed.yaml
+- setAirplaneMode: enabled
+- tapOn: "Agregar ${MESA_PAPA}"
+- assertVisible: "Cobrar"
+- tapOn: "Cobrar"
+- extendedWaitUntil:
+    visible: "Efectivo recibido"
+    timeout: 10000
+  # openCash precarga el total exacto; el segundo Cobrar encola offline.
+- tapOn: "Cobrar"
+- extendedWaitUntil:
+    visible: ".*cola offline.*|.*pendientes.*"
+    timeout: 20000
+- setAirplaneMode: disabled
+- tapOn: "Ver pendientes offline"
+- extendedWaitUntil:
+    visible: "Pendientes"
+    timeout: 15000
+- tapOn: "Sincronizar ahora"
+- extendedWaitUntil:
+    visible: "Sincronización lista.|Nada pendiente de envío."
+    timeout: 45000
+- assertVisible: "Nada pendiente de envío."

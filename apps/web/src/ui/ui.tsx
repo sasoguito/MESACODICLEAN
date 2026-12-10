@@ -72,7 +72,12 @@ export function Field({
         {label}
         {optional ? " (opcional)" : ""}
       </Text>
-      <TextInput placeholderTextColor={rules.muted} style={styles.input} {...props} />
+      <TextInput
+        accessibilityLabel={label}
+        placeholderTextColor={rules.muted}
+        style={styles.input}
+        {...props}
+      />
     </View>
   );
 }
@@ -92,6 +97,7 @@ export function ActionButton({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       disabled={disabled || busy}
       onPress={() => {
         const result = onPress();

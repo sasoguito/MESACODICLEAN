@@ -102,6 +102,7 @@ export default function AccountScreen() {
                 <Pressable
                   key={item}
                   accessibilityRole="button"
+                  accessibilityLabel={item === "solo" ? "Modo Solo" : "Modo Colaborativo"}
                   onPress={() => setMode(item)}
                   style={{
                     flex: 1,

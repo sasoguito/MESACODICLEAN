@@ -1,0 +1,30 @@
+# Venta en efectivo: 2 papas + 3 plátanos + 3 chicharrones = $315, paga $500, cambio $185.
+appId: ${APP_ID}
+tags:
+  - mesa
+  - cash
+---
+- runFlow:
+    file: common/login_owner.yaml
+- runFlow:
+    file: common/seed_and_solo.yaml
+- tapOn: "Vender"
+- extendedWaitUntil:
+    visible: "Vender"
+    timeout: 15000
+- runFlow:
+    file: common/open_day_if_needed.yaml
+- runFlow:
+    file: common/add_demo_cart.yaml
+- tapOn: "Cobrar"
+- extendedWaitUntil:
+    visible: "Efectivo recibido"
+    timeout: 10000
+- tapOn: "Denominación 500"
+- assertVisible: "Cambio $185.00"
+- tapOn: "Cobrar"
+- extendedWaitUntil:
+    visible: "Cobro listo"
+    timeout: 30000
+- assertVisible: "Cambio $185.00"
+- assertVisible: "$315.00"

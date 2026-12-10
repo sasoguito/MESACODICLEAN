@@ -26,7 +26,10 @@ export default function AppTabs() {
           }}>
           {tabs.map((tab) => (
             <TabTrigger key={tab.name} name={tab.name} href={tab.href as Href} asChild>
-              <Pressable accessibilityRole="button" style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={tab.label}
+                style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
                 <Text style={{ fontFamily: font.semibold, fontSize: 11, color: rules.ink, textAlign: "center" }}>
                   {tab.label}
                 </Text>

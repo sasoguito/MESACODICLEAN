@@ -1,0 +1,30 @@
+# Dueño en Colaborativo: ve Supervisar y no ve la pestaña Vender.
+appId: ${APP_ID}
+tags:
+  - mesa
+  - roles
+---
+- runFlow:
+    file: common/login_owner.yaml
+- tapOn: "Cuenta"
+- extendedWaitUntil:
+    visible: "Modo del negocio"
+    timeout: 15000
+- tapOn: "Modo Colaborativo"
+- tapOn: "Guardar modo"
+- extendedWaitUntil:
+    visible: "Ahora solo supervisas."
+    timeout: 20000
+    optional: true
+- extendedWaitUntil:
+    visible: "Supervisar"
+    timeout: 15000
+- assertVisible: "Supervisar"
+- assertVisible: "Empleados"
+- assertNotVisible: "Vender"
+- tapOn: "Supervisar"
+- assertVisible: "Supervisar"
+# Restaura Solo para no dejar la cuenta demo bloqueada.
+- tapOn: "Cuenta"
+- tapOn: "Modo Solo"
+- tapOn: "Guardar modo"

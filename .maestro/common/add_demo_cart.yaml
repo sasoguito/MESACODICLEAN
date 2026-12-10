@@ -1,0 +1,13 @@
+appId: ${APP_ID}
+---
+# 2 papas + 3 plátanos + 3 chicharrones → $315.00 (precios demo).
+- tapOn: "Agregar ${MESA_PAPA}"
+- tapOn: "Agregar ${MESA_PAPA}"
+- tapOn: "Agregar ${MESA_PLATANO}"
+- tapOn: "Agregar ${MESA_PLATANO}"
+- tapOn: "Agregar ${MESA_PLATANO}"
+- tapOn: "Agregar ${MESA_CHICHARRON}"
+- tapOn: "Agregar ${MESA_CHICHARRON}"
+- tapOn: "Agregar ${MESA_CHICHARRON}"
+- assertVisible: "$315.00"
+- assertVisible: "8 productos"
