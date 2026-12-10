@@ -45,6 +45,18 @@ def test_offline_queue():
     assert "ok" in result.stdout
 
 
+def test_image_helpers():
+    result = subprocess.run(
+        ["node", "--experimental-strip-types", "apps/web/src/logic/image.test.ts"],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr + result.stdout
+    assert "ok" in result.stdout
+
+
 def test_no_skip_button_outside_whatsapp_wizard():
     for path in SRC.rglob("*.tsx"):
         if path in OMITIR_ALLOWED:

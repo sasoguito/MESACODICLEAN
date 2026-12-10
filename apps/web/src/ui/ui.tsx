@@ -114,9 +114,28 @@ export function ActionButton({
   );
 }
 
-export function Avatar({ name, photoUrl, size = 72 }: { name: string; photoUrl?: string | null; size?: number }) {
+export function Avatar({
+  name,
+  photoUrl,
+  size = 72,
+  recyclingKey,
+}: {
+  name: string;
+  photoUrl?: string | null;
+  size?: number;
+  recyclingKey?: string;
+}) {
   if (photoUrl) {
-    return <Image source={{ uri: photoUrl }} style={{ width: size, height: size, borderRadius: size / 2 }} />;
+    return (
+      <Image
+        source={{ uri: photoUrl }}
+        style={{ width: size, height: size, borderRadius: size / 2 }}
+        cachePolicy="memory-disk"
+        recyclingKey={recyclingKey ?? photoUrl}
+        contentFit="cover"
+        accessibilityLabel={`Foto de ${name}`}
+      />
+    );
   }
   return (
     <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}>

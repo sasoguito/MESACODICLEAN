@@ -1,10 +1,10 @@
-import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { ApiError, mesa, setTokens } from "@/api/client";
 import { useSession } from "@/auth/session";
+import { pickCompressedSquarePhoto } from "@/logic/image";
 import { normalizeMxPhone } from "@/logic/money";
 import { rules } from "@/logic/rules";
 import { ActionButton, Avatar, BackButton, Banner, Field, Screen, Title, font } from "@/ui/ui";
@@ -64,28 +64,15 @@ export default function RegisterScreen() {
   }
 
   async function pickPhoto() {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      setError("Activa el permiso de fotos para agregar una imagen.");
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: "images",
-      base64: true,
-      quality: 0.3,
-      allowsEditing: true,
-      aspect: [1, 1],
-    });
-    if (result.canceled) return;
-    const asset = result.assets[0];
-    const photo = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-    if (photo.length > 180000) {
-      setError("La foto pesa demasiado. Se queda la inicial.");
-      patch({ photoUrl: null });
+    const result = await pickCompressedSquarePhoto();
+    if (!result.ok) {
+      if (result.reason === "cancel") return;
+      if (result.reason === "too_heavy") patch({ photoUrl: null });
+      setError(result.message);
       return;
     }
     setError("");
-    patch({ photoUrl: photo });
+    patch({ photoUrl: result.dataUrl });
   }
 
   function next() {
@@ -171,7 +158,11 @@ export default function RegisterScreen() {
         {step === 1 ? (
           <>
             <View style={{ alignItems: "flex-start", gap: 8 }}>
-              <Avatar name={draft.businessName || draft.ownerName || "N"} photoUrl={draft.photoUrl} />
+              <Avatar
+                name={draft.businessName || draft.ownerName || "N"}
+                photoUrl={draft.photoUrl}
+                recyclingKey="business-register"
+              />
               <Text style={{ fontFamily: font.medium, color: rules.muted, fontSize: 13 }}>Foto (opcional)</Text>
               <ActionButton tone="outline" label={draft.photoUrl ? "Cambiar foto" : "Agregar foto"} onPress={pickPhoto} />
             </View>

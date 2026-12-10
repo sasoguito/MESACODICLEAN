@@ -78,7 +78,12 @@ export default function AccountScreen() {
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
         <Title>Cuenta</Title>
         <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-          <Avatar name={profile.business.name} photoUrl={profile.business.photo_url} size={64} />
+          <Avatar
+            name={profile.business.name}
+            photoUrl={profile.business.photo_url}
+            size={64}
+            recyclingKey={`business-${profile.business.id}`}
+          />
           <View>
             <Text style={{ fontFamily: font.semibold, fontSize: 18, color: rules.ink }}>{profile.business.name}</Text>
             <Text style={{ fontFamily: font.regular, color: rules.muted }}>

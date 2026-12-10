@@ -1,10 +1,10 @@
-import * as ImagePicker from "expo-image-picker";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import { BOX_SIZES, CATEGORIES, type ProductOut, type StallOut, type StockLevelOut } from "@/api/types";
+import { pickCompressedSquarePhoto } from "@/logic/image";
 import { formatCents, pesosToCents } from "@/logic/money";
 import { rules } from "@/logic/rules";
 import { ActionButton, Avatar, Banner, Field, Screen, Segments, Title, font } from "@/ui/ui";
@@ -53,14 +53,13 @@ export default function ProductsScreen() {
   useFocusEffect(load);
 
   async function pickPhoto() {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) return setError("Activa el permiso de fotos.");
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: "images", base64: true, quality: 0.3 });
-    if (result.canceled) return;
-    const asset = result.assets[0];
-    const next = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-    if (next.length > 180000) return setError("La foto pesa demasiado. Se queda la inicial.");
-    setPhoto(next);
+    const result = await pickCompressedSquarePhoto();
+    if (!result.ok) {
+      if (result.reason === "cancel") return;
+      return setError(result.message);
+    }
+    setError("");
+    setPhoto(result.dataUrl);
   }
 
   function startEdit(product: ProductOut) {
@@ -186,7 +185,12 @@ export default function ProductsScreen() {
                   borderRadius: rules.radius,
                   padding: 12,
                 }}>
-                <Avatar name={product.name} photoUrl={product.photo_url} size={56} />
+                <Avatar
+                  name={product.name}
+                  photoUrl={product.photo_url}
+                  size={56}
+                  recyclingKey={`product-${product.id}`}
+                />
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontFamily: font.semibold, color: rules.ink }}>{product.name}</Text>
                   <Text style={{ fontFamily: font.regular, color: rules.muted }}>
@@ -298,7 +302,11 @@ export default function ProductsScreen() {
         {segment === "nuevo" ? (
           <View style={{ gap: 10 }}>
             <View style={{ alignItems: "flex-start", gap: 8 }}>
-              <Avatar name={name || "Nuevo"} photoUrl={photo} />
+              <Avatar
+                name={name || "Nuevo"}
+                photoUrl={photo}
+                recyclingKey={editing ? `product-edit-${editing.id}` : "product-new"}
+              />
               <Text style={{ fontFamily: font.medium, color: rules.muted, fontSize: 13 }}>Foto (opcional)</Text>
               <ActionButton tone="outline" label={photo ? "Cambiar foto" : "Agregar foto"} onPress={pickPhoto} />
             </View>

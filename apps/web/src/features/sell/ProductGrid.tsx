@@ -31,7 +31,12 @@ export function ProductGrid({
             overflow: "hidden",
           }}>
           <View style={{ height: 112, alignItems: "center", justifyContent: "center", backgroundColor: rules.soft }}>
-            <Avatar name={product.name} photoUrl={product.photo_url} size={64} />
+            <Avatar
+              name={product.name}
+              photoUrl={product.photo_url}
+              size={64}
+              recyclingKey={`product-${product.id}`}
+            />
           </View>
           <View style={{ padding: 12, gap: 2 }}>
             <Text style={{ fontFamily: font.semibold, fontSize: 16, color: rules.ink }}>{product.name}</Text>

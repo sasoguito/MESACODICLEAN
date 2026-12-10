@@ -5,6 +5,7 @@ import { Linking, ScrollView, Text, View } from "react-native";
 import { ApiError, mesa } from "@/api/client";
 import type { EmployeeOut, StallOut } from "@/api/types";
 import { useSession } from "@/auth/session";
+import { pickCompressedSquarePhoto } from "@/logic/image";
 import { normalizeMxPhone } from "@/logic/money";
 import { waMeUrl } from "@/logic/whatsappPrefs";
 import { ActionButton, Avatar, Banner, Card, Field, Muted, Screen, Title, font } from "@/ui/ui";
@@ -16,6 +17,7 @@ export default function EmployeesScreen() {
   const [name, setName] = useState("");
   const [nickname, setNickname] = useState("");
   const [phone, setPhone] = useState("");
+  const [photo, setPhoto] = useState<string | null>(null);
   const [canSellFlag, setCanSellFlag] = useState(true);
   const [canWaste, setCanWaste] = useState(true);
   const [canMerchandise, setCanMerchandise] = useState(false);
@@ -53,6 +55,16 @@ export default function EmployeesScreen() {
     );
   }
 
+  async function pickPhoto() {
+    const result = await pickCompressedSquarePhoto();
+    if (!result.ok) {
+      if (result.reason === "cancel") return;
+      return setError(result.message);
+    }
+    setError("");
+    setPhoto(result.dataUrl);
+  }
+
   async function create() {
     const normalized = normalizeMxPhone(phone);
     if (name.trim().length < 2 || nickname.trim().length < 2) return setError("Nombre y apodo necesitan 2 letras.");
@@ -63,6 +75,7 @@ export default function EmployeesScreen() {
         full_name: name.trim(),
         nickname: nickname.trim(),
         phone: normalized,
+        photo_url: photo,
         default_stall_id: stalls[0]?.id ?? null,
         can_sell: canSellFlag,
         can_log_waste_expense: canWaste,
@@ -73,6 +86,7 @@ export default function EmployeesScreen() {
       setName("");
       setNickname("");
       setPhone("");
+      setPhoto(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo crear al empleado.");
     }
@@ -108,7 +122,12 @@ export default function EmployeesScreen() {
         {employees.map((employee) => (
           <Card key={employee.id}>
             <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-              <Avatar name={employee.full_name} photoUrl={employee.photo_url} size={48} />
+              <Avatar
+                name={employee.full_name}
+                photoUrl={employee.photo_url}
+                size={48}
+                recyclingKey={`employee-${employee.id}`}
+              />
               <View style={{ flex: 1 }}>
                 <Text style={{ fontFamily: font.semibold, fontSize: 16 }}>{employee.full_name}</Text>
                 <Muted>{`Código ${employee.code} · ${employee.status}`}</Muted>
@@ -121,6 +140,10 @@ export default function EmployeesScreen() {
         <Field label="Nombre" value={name} onChangeText={setName} />
         <Field label="Apodo" value={nickname} onChangeText={setNickname} />
         <Field label="Teléfono" keyboardType="phone-pad" value={phone} onChangeText={setPhone} />
+        <View style={{ alignItems: "center", gap: 8 }}>
+          <Avatar name={name || nickname || "E"} photoUrl={photo} recyclingKey="employee-new" />
+          <ActionButton tone="outline" label={photo ? "Cambiar foto" : "Agregar foto"} onPress={() => void pickPhoto()} />
+        </View>
         <ActionButton
           tone={canSellFlag ? "black" : "outline"}
           label={canSellFlag ? "Puede vender: sí" : "Puede vender: no"}
