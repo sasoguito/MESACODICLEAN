@@ -25,6 +25,7 @@ import type {
   StockLevelOut,
   WhatsAppStatusOut,
 } from "@/api/types";
+import { messageFromDetail } from "@/api/errorCopy";
 import {
   GET_RETRY_DELAY_MS,
   WARMUP_BANNER_AFTER_MS,
@@ -49,11 +50,7 @@ export class ApiError extends Error {
   }
 }
 
-const COPY: Record<string, string> = {
-  ERROR_DUENO_NO_VENDE: "En modo Colaborativo el dueño supervisa y no vende.",
-  EMPLEADO_SIN_PUESTO: "Este empleado no tiene puesto asignado.",
-  SOLO_PUESTO_ASIGNADO: "Solo puedes operar en tu puesto.",
-};
+export { translateApiDetail } from "@/api/errorCopy";
 
 let accessToken: string | null = null;
 let refreshToken: string | null = null;
@@ -116,20 +113,6 @@ export function getRefreshToken() {
 /** Si el refresh confirma 401, la sesión local debe cerrarse. */
 export function setAuthFailureHandler(handler: (() => void) | null) {
   authFailureHandler = handler;
-}
-
-function messageFromDetail(detail: unknown, status: number): { code: string; message: string } {
-  if (typeof detail === "string") {
-    return { code: detail, message: COPY[detail] ?? detail };
-  }
-  if (Array.isArray(detail)) {
-    const text = detail
-      .map((item) => (item && typeof item === "object" && "msg" in item ? String(item.msg) : ""))
-      .filter(Boolean)
-      .join(" ");
-    return { code: "VALIDATION", message: text || "Revisa los datos." };
-  }
-  return { code: `HTTP_${status}`, message: "No se pudo completar la acción." };
 }
 
 async function rawOnce<T>(path: string, method: string, body?: unknown, auth = true): Promise<T> {
