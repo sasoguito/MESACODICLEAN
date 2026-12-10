@@ -14,6 +14,7 @@ export type BusinessOut = {
   mode: "solo" | "colaborativo" | string;
   owner_name: string;
   owner_phone: string;
+  backup_phone?: string | null;
   photo_url: string | null;
   street: string | null;
   state: string | null;
