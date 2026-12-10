@@ -1,22 +1,23 @@
 # Baseline (Fase 0)
 
 - Commit tagueado: `baseline` → `4d40d5c` (main al arrancar `fix/hackaton`)
-- Fecha máquina (UTC): 2026-12-10; zona usuario: America/Mexico_City
+- Kit oficial: `mesa-cursor-kit.zip` aplicado sobre la rama (reemplaza el kit provisional)
 
 ## `npx tsc --noEmit` (apps/web)
 
-Exit code **0**. Sin errores de TypeScript en la línea base.
+Exit code **0**.
 
-## `npx expo lint` (tras instalar eslint + eslint-config-expo)
+## `npx expo lint`
 
-Configurado automáticamente (`eslint.config.js`). Resultado inicial: **3 errors, 2 warnings** (no se corrigieron en F0):
+Configurado (`eslint.config.js` + `eslint` + `eslint-config-expo`). Baseline: **3 errors, 2 warnings** (no corregidos en F0):
 
-1. `fiados.tsx` — `Date.now` en `useState` inicial (`react-hooks/purity`)
-2. `ventas.tsx` — igual, `Date.now` en `useState` inicial
-3. `mi-turno.tsx` — `useCallback` deps vs React Compiler (`preserve-manual-memoization`)
+1. `fiados.tsx` — `Date.now` en `useState` (`react-hooks/purity`)
+2. `ventas.tsx` — igual
+3. `mi-turno.tsx` — deps de `useCallback` vs React Compiler
 4. Warnings: `View` sin usar en `mi-turno.tsx` y `login.tsx`
 
-## Notas
+## Kit
 
-- El kit `.cursor/` y `docs/` se creó en el repo (no había carpeta kit adjunta al chat).
-- `.cursorrules` se eliminó; el contenido vive en `.cursor/rules/mesa-core.mdc`.
+- `.cursor/rules/mesa-core.mdc`, `mesa-ui.mdc`, `mesa-money-offline.mdc`
+- `.cursor/commands/verify.md`
+- `docs/CURSOR_PLAN.md`

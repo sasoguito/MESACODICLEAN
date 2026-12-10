@@ -1,15 +1,9 @@
-# /verify
+Verifica el estado del repo antes de cerrar la tarea. Ejecuta en este orden y detente en el primer fallo, corrigiéndolo:
 
-Corre la verificación local de MESA antes de marcar una tarea como lista.
+1. `cd apps/web && npx tsc --noEmit`
+2. `cd apps/web && npx expo lint`
+3. `node --experimental-strip-types apps/web/src/logic/selftest.ts`
+4. `python3 -m pytest tests/test_ui_contract.py`
+5. `git status` y confirma que no hay `.env`, `.db`, cachés ni secretos en el diff (`git diff --staged`).
 
-1. En `apps/web`:
-   - `npx tsc --noEmit`
-   - `npm run lint` (o `npx expo lint`)
-2. En la raíz:
-   - `python3 -m pytest tests/ -q` (omite live smoke salvo `MESA_LIVE=1`)
-   - Si hay `node --test` / vitest en el repo, córrelo también.
-3. Resume en 5–10 líneas:
-   - qué pasó / qué falló
-   - archivos tocados fuera de la lista de la tarea (si hubo)
-   - riesgo residual para la demo (auth, CoDi, offline)
-4. No abras PR ni hagas push salvo que la tarea lo pida. Sugiere el mensaje de commit `T#: …`.
+Al final resume en 5 líneas: qué pasó, qué falló, qué archivos cambiaron.

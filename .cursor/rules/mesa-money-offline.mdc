@@ -1,0 +1,14 @@
+---
+description: Dinero, idempotencia, cola offline y CoDi.
+globs: apps/web/src/logic/**,apps/web/src/api/**,apps/web/src/app/(app)/vender.tsx
+alwaysApply: false
+---
+# Dinero, idempotencia y offline
+
+- Dinero SIEMPRE en centavos enteros (`*_cents`). Convierte solo en el borde con `pesosToCents` / `formatCents`. Nunca `parseFloat` para dinero.
+- `idempotency_key` (8–64 chars): se crea UNA vez por borrador de carrito y se reutiliza en reintentos. Se regenera cuando el carrito cambia, al terminar la venta o al cancelar. Nunca llames `newKey()` dentro de un handler de cobro.
+- Un POST que falla por red NO se reintenta con otra clave.
+- Cola offline: almacenamiento en AsyncStorage (no SecureStore), una cola por `business_id`, lotes de 50 máx. por `/sales/sync`. Nunca descartes ventas en silencio; las que fallen pasan a "Por revisar" con el `detail` del servidor.
+- Solo borra tokens de sesión ante un 401 confirmado tras intentar refresh. Un error de red NUNCA cierra sesión.
+- CoDi: estados `idle | creating | pending | paid | expired | error`. Polling cada 3 s a `verifyIntent`, se detiene en paid/expired/unmount. Muestra cuenta regresiva con `expires_at`.
+- Todo `fetch` pasa por `api()` con timeout (20 s) y mensaje de "Despertando servidor…" si tarda.

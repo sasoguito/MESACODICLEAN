@@ -1,22 +1,20 @@
 ---
-description: Reglas fijas de MESA (UI Expo, roles, CoDi, WhatsApp)
+description: Reglas fijas de MESA (roles, pestañas, alcance). Siempre activas.
 alwaysApply: true
 ---
+# MESA — reglas fijas
 
-# MESA
-
-- Un solo agente y una sola rama activa. No reescribas el frontend a la vez desde otra herramienta.
-- Un chat = una tarea del plan (`docs/PLAN-HACKATON.md`). No mezcles T1–T11.
-- No modifiques el backend sin permiso explícito del dueño del repo. Este repo es la UI (`apps/web`).
-- El API productivo es `https://mesa-api-z7ww.onrender.com`. No inventes rutas: contrasta con `contracts/mesa-openapi.json`.
-- Roles y pestañas fijas:
+- Este repo es SOLO la UI (`apps/web`, Expo Router). No modifiques el backend ni inventes rutas: contrasta con `contracts/mesa-openapi.json`.
+- API productiva: `https://mesa-api-z7ww.onrender.com` (variable `EXPO_PUBLIC_API_URL`).
+- Un solo agente y una sola rama activa por tarea. Un commit por tarea del plan (`docs/CURSOR_PLAN.md`).
+- Roles y pestañas fijas (no cambiar nombres ni orden):
   - Dueño Solo: Inicio, Vender, Productos, Ventas, Cuenta
   - Dueño Colaborativo: Supervisar, Productos, Ventas, Empleados, Cuenta (sin Vender)
   - Empleado: Vender, Fiados, Inventario, Mi Turno
-- Dueño en Colaborativo no vende (`ERROR_DUENO_NO_VENDE`). El empleado entra con código y cae en Vender.
-- Visual: botón negro primario 52px, CoDi `#FF6B00` 56px, foto o inicial, sin botones muertos.
-- WhatsApp: Opción A (wa.me + buzón in-app). El asistente de 3 pasos puede tener Omitir.
-- Cada POST relevante se confirma con un GET. Sin EAS en cada corrección menor: primero `tsc`, lint y Expo Go.
+- El dueño en Colaborativo NO vende. El empleado entra con código y cae en Vender.
 - MESA no toca el dinero: CoDi va a la cuenta Pey del dueño.
-- No cambies archivos fuera de la lista de la tarea. Revisa el diff antes de terminar.
-- Archivos sensibles (léelos línea por línea): `src/api/client.ts`, cola offline, `useSaleFlow`.
+- WhatsApp: solo wa.me + buzón in-app. No pidas tokens de Meta al usuario.
+- Cada POST relevante se confirma con un GET (patrón `postThenGet`).
+- Nunca muestres a la persona códigos técnicos (403, ERROR_*, invite_url, "Opción A"). Texto en español claro, tuteo, frases cortas.
+- Antes de dar una tarea por terminada corre `/verify` (tsc + lint + selftest + pytest).
+- No agregues dependencias sin decirlo en el commit. No subas `.env`, `.db`, cachés ni claves.
