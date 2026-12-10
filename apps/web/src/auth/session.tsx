@@ -28,6 +28,8 @@ type SessionValue = {
   offlineBlocked: boolean;
   signIn: (auth: AuthResponse) => Promise<void>;
   refreshProfile: () => Promise<void>;
+  /** Actualiza el negocio en sesión/caché sin pedir login (caché omite photo_url). */
+  applyBusiness: (business: BusinessOut) => Promise<void>;
   signOut: () => Promise<void>;
   retryBoot: () => Promise<void>;
 };
@@ -150,6 +152,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       refreshProfile: async () => {
         const me = await mesa.me();
         await applyProfile(me);
+      },
+      applyBusiness: async (business: BusinessOut) => {
+        if (!profile) return;
+        await applyProfile({ ...profile, business });
       },
       signOut: async () => {
         try {

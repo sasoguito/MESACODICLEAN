@@ -12,7 +12,8 @@ import type {
   WhatsAppStatusOut,
 } from "@/api/types";
 import { useSession } from "@/auth/session";
-import { hapticError, hapticLight } from "@/logic/haptics";
+import { EditProfileSheet } from "@/features/account/EditProfileSheet";
+import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
 import { canDeactivateStall } from "@/logic/stallRules";
 import { WHATSAPP_TESTED_LABEL, loadWhatsAppPrefs } from "@/logic/whatsappPrefs";
 import { Pill } from "@/ui/Pill";
@@ -43,7 +44,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export default function AccountScreen() {
-  const { profile, refreshProfile, signOut } = useSession();
+  const { profile, refreshProfile, applyBusiness, signOut } = useSession();
   const [onboarding, setOnboarding] = useState<PeyOnboardingStatus | null>(null);
   const [whatsapp, setWhatsapp] = useState<WhatsAppStatusOut | null>(null);
   const [localTested, setLocalTested] = useState(false);
@@ -57,6 +58,7 @@ export default function AccountScreen() {
   const [togglingStallId, setTogglingStallId] = useState<string | null>(null);
   const [pendingDeactivate, setPendingDeactivate] = useState<StallOut | null>(null);
   const [deactivateWarnings, setDeactivateWarnings] = useState<string[]>([]);
+  const [editProfileOpen, setEditProfileOpen] = useState(false);
 
   const load = useCallback(() => {
     if (!profile || profile.user.role !== "owner") return undefined;
@@ -202,7 +204,7 @@ export default function AccountScreen() {
                     {profile.business.name}
                   </Text>
                   <Text style={[typography.caption, { color: color.muted }]} numberOfLines={1}>
-                    {profile.user.email ?? profile.business.owner_name}
+                    {profile.business.owner_name}
                   </Text>
                   <Pill
                     label={profile.business.mode === "colaborativo" ? "Colaborativo" : "Solo"}
@@ -210,6 +212,11 @@ export default function AccountScreen() {
                   />
                 </View>
               </View>
+              <ActionButton
+                tone="outline"
+                label="Editar perfil"
+                onPress={() => setEditProfileOpen(true)}
+              />
 
               <Text style={typography.caption}>Modo del negocio</Text>
               <View style={{ flexDirection: "row", gap: space[8] }}>
@@ -398,6 +405,24 @@ export default function AccountScreen() {
           }}
         />
       </Sheet>
+
+      {profile.user.role === "owner" ? (
+        <EditProfileSheet
+          visible={editProfileOpen}
+          business={profile.business}
+          onClose={() => setEditProfileOpen(false)}
+          onSaved={async (updated) => {
+            // applyBusiness/refreshProfile guardan caché sin photo_url (storage).
+            try {
+              await refreshProfile();
+            } catch {
+              await applyBusiness(updated);
+            }
+            setNotice("Perfil actualizado");
+            void hapticSuccess();
+          }}
+        />
+      ) : null}
     </Screen>
   );
 }
