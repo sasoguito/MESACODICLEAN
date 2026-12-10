@@ -16,12 +16,13 @@ export default function CreditsScreen() {
   const [stallId, setStallId] = useState<string | null>(null);
   const [customer, setCustomer] = useState("");
   const [amount, setAmount] = useState("");
-  const [due, setDue] = useState(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
+  const [due, setDue] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
   const load = useCallback(() => {
     let alive = true;
+    setDue((current) => current || new Date(Date.now() + 86400000).toISOString().slice(0, 10));
     Promise.all([mesa.credits(), mesa.stalls()])
       .then(([creditList, stallList]) => {
         if (!alive) return;

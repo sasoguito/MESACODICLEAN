@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Linking, ScrollView, Text, View } from "react-native";
+import { Linking, ScrollView, Text } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import type { AttendanceOut } from "@/api/types";
@@ -32,7 +32,7 @@ export default function MyShiftScreen() {
     return () => {
       alive = false;
     };
-  }, [profile?.employee?.id]);
+  }, [profile]);
 
   useFocusEffect(load);
 

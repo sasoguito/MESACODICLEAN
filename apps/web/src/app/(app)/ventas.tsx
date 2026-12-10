@@ -26,7 +26,7 @@ export default function SalesScreen() {
   const [notice, setNotice] = useState("");
   const [customer, setCustomer] = useState("");
   const [amount, setAmount] = useState("");
-  const [due, setDue] = useState(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
+  const [due, setDue] = useState("");
   const [productId, setProductId] = useState<string | null>(null);
   const [wasteQty, setWasteQty] = useState("1");
   const [reason, setReason] = useState<(typeof WASTE_REASONS)[number]["id"]>("roto");
@@ -37,6 +37,7 @@ export default function SalesScreen() {
 
   const load = useCallback(() => {
     let alive = true;
+    setDue((current) => current || new Date(Date.now() + 86400000).toISOString().slice(0, 10));
     Promise.all([mesa.stalls(), mesa.products(), mesa.sales(), mesa.credits(), mesa.expenses(), mesa.cashCuts(), mesa.report()])
       .then(([stallList, productList, saleList, creditList, expenseList, cutList, summary]) => {
         if (!alive) return;

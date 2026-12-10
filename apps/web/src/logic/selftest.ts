@@ -1,3 +1,4 @@
+import { decideBootFailure } from "../auth/bootDecision.ts";
 import { canSell, guideCta } from "./guide.ts";
 import { formatCents, isDayOpen, normalizeMxPhone, pesosToCents } from "./money.ts";
 import { rules } from "./rules.ts";
@@ -35,5 +36,11 @@ assert(
 assert(tabsFor("employee", "solo").map((t) => t.label).join(",") === "Vender,Fiados,Inventario,Mi Turno", "tabs empleado");
 assert(homeTitle("owner", "colaborativo") === "Supervisar", "titulo supervisar");
 assert(rules.cashQuick.length === 4, "denominaciones");
+assert(decideBootFailure({ status: 401, code: "HTTP_401" }, true).action === "clear_and_login", "401 limpia");
+assert(decideBootFailure({ status: 0, code: "RED" }, true).action === "use_cache", "red con cache");
+assert(decideBootFailure({ status: 0, code: "RED" }, false).action === "offline_retry", "red sin cache");
+assert(decideBootFailure({ status: 0, code: "TIMEOUT" }, true).action === "use_cache", "timeout con cache");
+assert(decideBootFailure({ status: 503, code: "HTTP_503" }, false).action === "offline_retry", "5xx sin cache");
+assert(decideBootFailure({ status: 503, code: "HTTP_503" }, true).action === "use_cache", "5xx con cache");
 
 console.log("ok");

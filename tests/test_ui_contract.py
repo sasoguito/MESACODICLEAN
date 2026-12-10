@@ -68,6 +68,7 @@ def test_visual_rules():
 
 
 def test_cursorrules_present():
-    text = (ROOT / ".cursorrules").read_text()
-    assert "No modifiques el backend sin permiso" in text
+    text = (ROOT / ".cursor" / "rules" / "mesa-core.mdc").read_text()
+    assert "No modifiques el backend" in text
     assert "Colaborativo" in text
+    assert (ROOT / "apps" / "web" / "src" / "auth" / "bootDecision.ts").exists()

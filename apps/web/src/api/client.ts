@@ -47,7 +47,8 @@ const COPY: Record<string, string> = {
 
 let accessToken: string | null = null;
 let refreshToken: string | null = null;
-let refreshPromise: Promise<boolean> | null = null;
+let refreshPromise: Promise<"ok" | "unauthorized" | "transient"> | null = null;
+let authFailureHandler: (() => void) | null = null;
 
 export function setTokens(access: string | null, refresh: string | null) {
   accessToken = access;
@@ -56,6 +57,11 @@ export function setTokens(access: string | null, refresh: string | null) {
 
 export function getRefreshToken() {
   return refreshToken;
+}
+
+/** Si el refresh confirma 401, la sesión local debe cerrarse. */
+export function setAuthFailureHandler(handler: (() => void) | null) {
+  authFailureHandler = handler;
 }
 
 function messageFromDetail(detail: unknown, status: number): { code: string; message: string } {
@@ -95,8 +101,8 @@ async function raw<T>(path: string, method: string, body?: unknown, auth = true)
   return payload as T;
 }
 
-async function refreshSession(): Promise<boolean> {
-  if (!refreshToken) return false;
+async function refreshSession(): Promise<"ok" | "unauthorized" | "transient"> {
+  if (!refreshToken) return "unauthorized";
   if (!refreshPromise) {
     refreshPromise = (async () => {
       try {
@@ -108,11 +114,14 @@ async function refreshSession(): Promise<boolean> {
         );
         accessToken = pair.access_token;
         refreshToken = pair.refresh_token;
-        return true;
-      } catch {
-        accessToken = null;
-        refreshToken = null;
-        return false;
+        return "ok";
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          accessToken = null;
+          refreshToken = null;
+          return "unauthorized";
+        }
+        return "transient";
       } finally {
         refreshPromise = null;
       }
@@ -126,8 +135,13 @@ export async function api<T>(path: string, method = "GET", body?: unknown, auth 
     return await raw<T>(path, method, body, auth);
   } catch (error) {
     if (error instanceof ApiError && error.status === 401 && auth) {
-      const ok = await refreshSession();
-      if (ok) return raw<T>(path, method, body, auth);
+      const result = await refreshSession();
+      if (result === "ok") return raw<T>(path, method, body, auth);
+      if (result === "unauthorized") {
+        authFailureHandler?.();
+        throw error;
+      }
+      throw new ApiError(0, "RED", "Sin conexión con MESA.");
     }
     throw error;
   }
