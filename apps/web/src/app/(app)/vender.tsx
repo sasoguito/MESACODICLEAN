@@ -1,18 +1,26 @@
 import NetInfo from "@react-native-community/netinfo";
 import * as Haptics from "expo-haptics";
 import { router, useFocusEffect, type Href } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import { cashIdempotencyKey, codiIdempotencyKey } from "@/api/saleWrite";
-import type { DaySessionOut, PaymentIntentOut, ProductOut, SaleCreateRequest, StallOut } from "@/api/types";
+import type {
+  DaySessionOut,
+  PaymentIntentOut,
+  ProductOut,
+  ReportSummaryOut,
+  SaleCreateRequest,
+  StallOut,
+} from "@/api/types";
 import { useSession } from "@/auth/session";
 import { isIntentPaid } from "@/features/sell/codiStatus";
 import { CartBar } from "@/features/sell/CartBar";
 import { CodiSheet } from "@/features/sell/CodiSheet";
 import { PaySheet } from "@/features/sell/PaySheet";
 import { ProductGrid } from "@/features/sell/ProductGrid";
+import { QtyEditor } from "@/features/sell/QtyEditor";
 import { SaleDone } from "@/features/sell/SaleDone";
 import { useSaleFlow } from "@/features/sell/useSaleFlow";
 import { queueTotals } from "@/features/sell/offlineQueue";
@@ -23,11 +31,13 @@ import {
 } from "@/features/sell/offlineSync";
 import { canSell } from "@/logic/guide";
 import { formatCents, isDayOpen, pesosToCents } from "@/logic/money";
-import { rules } from "@/logic/rules";
 import { EmptyState } from "@/ui/EmptyState";
+import { Money } from "@/ui/Money";
 import { OfflinePill } from "@/ui/OfflinePill";
+import { SkeletonGrid } from "@/ui/Skeleton";
 import { Toast } from "@/ui/Toast";
-import { ActionButton, Banner, Field, Screen, Title, font } from "@/ui/ui";
+import { ActionButton, Banner, Field, Screen, Title } from "@/ui/ui";
+import { color, fontFamily, radius, space, type as typography } from "@/ui/theme";
 
 export default function SellScreen() {
   const { profile } = useSession();
@@ -38,16 +48,21 @@ export default function SellScreen() {
   const [stallId, setStallId] = useState<string | null>(null);
   const [products, setProducts] = useState<ProductOut[]>([]);
   const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<string>("Todo");
   const [session, setSession] = useState<DaySessionOut | null>(null);
   const [opening, setOpening] = useState("0");
   const [notice, setNotice] = useState("");
   const [queued, setQueued] = useState(0);
   const [offline, setOffline] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [qtyProduct, setQtyProduct] = useState<ProductOut | null>(null);
+  const [report, setReport] = useState<ReportSummaryOut | null>(null);
 
   const sells = profile
     ? canSell(profile.user.role, profile.business.mode, profile.employee?.can_sell ?? true)
     : false;
-
+  const collaborativoOwner = profile?.user.role === "owner" && profile.business.mode === "colaborativo";
   const businessId = profile?.business.id;
 
   useEffect(() => {
@@ -73,12 +88,17 @@ export default function SellScreen() {
 
   const load = useCallback(() => {
     let alive = true;
-    Promise.all([mesa.stalls(), mesa.products()])
-      .then(async ([stallList, productList]) => {
+    setLoading(true);
+    const tasks: Promise<unknown>[] = [mesa.stalls(), mesa.products()];
+    if (collaborativoOwner) tasks.push(mesa.report().catch(() => null));
+
+    Promise.all(tasks)
+      .then(async ([stallList, productList, summary]) => {
         if (!alive) return;
-        const active = stallList.filter((stall) => stall.is_active);
+        const active = (stallList as StallOut[]).filter((stall) => stall.is_active);
         setStalls(active);
-        setProducts(productList.filter((product) => product.is_available));
+        setProducts(productList as ProductOut[]);
+        if (summary) setReport(summary as ReportSummaryOut);
         const preferred = profile?.employee?.default_stall_id;
         const next = active.find((stall) => stall.id === preferred)?.id ?? active[0]?.id ?? null;
         setStallId(next);
@@ -93,26 +113,61 @@ export default function SellScreen() {
         if (alive) {
           setFlowError(err instanceof ApiError ? err.message : "No se pudo cargar la caja.");
         }
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
       });
     return () => {
       alive = false;
     };
-  }, [profile?.employee?.default_stall_id, refreshQueue, setFlowError]);
+  }, [collaborativoOwner, profile?.employee?.default_stall_id, refreshQueue, setFlowError]);
 
   useFocusEffect(load);
 
-  const visible = products.filter((product) => product.name.toLowerCase().includes(query.trim().toLowerCase()));
-  const tile = Math.floor((Math.min(width, 480) - 40 - 12) / 2);
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    for (const product of products) {
+      if (product.category?.trim()) set.add(product.category.trim());
+    }
+    return ["Todo", ...Array.from(set).sort((a, b) => a.localeCompare(b, "es"))];
+  }, [products]);
+
+  const visible = products.filter((product) => {
+    const q = query.trim().toLowerCase();
+    if (q && !product.name.toLowerCase().includes(q)) return false;
+    if (category !== "Todo" && (product.category ?? "") !== category) return false;
+    return true;
+  });
+
+  const cols = width >= 768 ? 3 : 2;
+  const tile = Math.floor((Math.min(width, 480) - 40 - 12 * (cols - 1)) / cols);
   const phase = flow.state.phase;
   const received = phase.kind === "cash" ? phase.received : "";
+  const quantities = Object.fromEntries(flow.state.cart.map((line) => [line.product.id, line.quantity]));
+  const dayOpen = Boolean(session && isDayOpen(session));
+  const paying = phase.kind === "codi" || checkoutOpen;
+  const collapsed = Boolean(
+    sells && flow.state.cart.length > 0 && phase.kind !== "done" && !paying,
+  );
+  const expandedCheckout = Boolean(
+    sells && flow.state.cart.length > 0 && phase.kind !== "done" && paying,
+  );
 
   function add(product: ProductOut) {
     if (!sells) {
       flow.setError("En modo Colaborativo el dueño supervisa y no vende.");
       return;
     }
+    if (!product.is_available) return;
     setNotice("");
     flow.addItem(product);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+  }
+
+  function openCheckout() {
+    setCheckoutOpen(true);
+    const exact = (flow.total / 100).toFixed(flow.total % 100 === 0 ? 0 : 2);
+    flow.openCash(exact);
   }
 
   async function openDay() {
@@ -172,6 +227,8 @@ export default function SellScreen() {
             return;
           }
           flow.cancel();
+          setCheckoutOpen(false);
+          setQtyProduct(null);
           setNotice("Sin red: la venta quedó en la cola offline.");
           return;
         } catch {
@@ -202,7 +259,6 @@ export default function SellScreen() {
         return;
       }
     }
-    // Intent pagado sin venta en lista: no inventar cobro; avisar estado.
     setNotice("CoDi marcado como pagado. Actualiza ventas si no aparece el folio.");
   }
 
@@ -234,13 +290,71 @@ export default function SellScreen() {
     await chargeCodi(nextKey);
   }
 
+  function setProductQty(next: number) {
+    if (!qtyProduct) return;
+    const current = quantities[qtyProduct.id] ?? 0;
+    const delta = next - current;
+    if (delta === 0) return;
+    if (current === 0 && delta > 0) {
+      for (let i = 0; i < delta; i += 1) flow.addItem(qtyProduct);
+      return;
+    }
+    flow.bump(qtyProduct.id, delta);
+  }
+
+  if (collaborativoOwner) {
+    return (
+      <Screen>
+        <ScrollView contentContainerStyle={{ padding: space[16], gap: space[12] }}>
+          <Title>Hoy</Title>
+          <OfflinePill
+            pending={queued}
+            offline={offline}
+            accessibilityLabel="Ver pendientes offline"
+            onPress={() => router.push("/pendientes" as Href)}
+          />
+          <Banner text="En modo Colaborativo supervisas. Quien vende es el empleado." />
+          <View
+            style={{
+              backgroundColor: color.bg,
+              borderRadius: radius.card,
+              borderWidth: 1,
+              borderColor: color.line,
+              padding: space[16],
+              gap: space[8],
+            }}>
+            <Text style={[typography.caption, { color: color.muted }]}>Ventas de hoy</Text>
+            <Money cents={report?.sales.total_cents ?? 0} size="display" />
+            <View style={{ flexDirection: "row", gap: space[12] }}>
+              <View style={{ flex: 1 }}>
+                <Text style={typography.caption}>Efectivo</Text>
+                <Money cents={report?.sales.cash_cents ?? 0} size="label" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={typography.caption}>CoDi</Text>
+                <Money cents={report?.sales.codi_cents ?? 0} size="label" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={typography.caption}>Utilidad</Text>
+                <Money cents={report?.utility_cents ?? 0} size="label" />
+              </View>
+            </View>
+          </View>
+          <ActionButton label="Ver ventas" onPress={() => router.push("/ventas")} />
+          <ActionButton tone="outline" label="Empleados" onPress={() => router.push("/empleados")} />
+          <ActionButton tone="outline" label="Asistente Pey" onPress={() => router.push("/pey" as Href)} />
+        </ScrollView>
+      </Screen>
+    );
+  }
+
   return (
     <Screen>
       <ScrollView
         contentContainerStyle={{
-          padding: 16,
-          gap: 12,
-          paddingBottom: flow.state.cart.length || phase.kind === "done" ? 340 : 24,
+          padding: space[16],
+          gap: space[12],
+          paddingBottom: flow.state.cart.length || phase.kind === "done" ? 200 : 24,
         }}
         keyboardShouldPersistTaps="handled">
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
@@ -252,6 +366,7 @@ export default function SellScreen() {
             onPress={() => router.push("/pendientes" as Href)}
           />
         </View>
+
         {stalls.length > 1 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {stalls.map((stall) => (
@@ -263,29 +378,93 @@ export default function SellScreen() {
                 style={{
                   paddingHorizontal: 12,
                   paddingVertical: 8,
-                  borderRadius: 999,
-                  backgroundColor: stall.id === stallId ? rules.ink : rules.paper,
+                  borderRadius: radius.pill,
+                  backgroundColor: stall.id === stallId ? color.ink : color.surface,
                 }}>
-                <Text style={{ fontFamily: font.semibold, color: stall.id === stallId ? rules.paper : rules.ink }}>
+                <Text
+                  style={{
+                    fontFamily: fontFamily.semibold,
+                    color: stall.id === stallId ? color.bg : color.ink,
+                  }}>
                   {stall.name}
                 </Text>
               </Pressable>
             ))}
           </ScrollView>
         ) : null}
-        {!sells ? <Banner text="En modo Colaborativo el dueño supervisa y no vende." /> : null}
+
         {phase.kind === "error" ? <Banner tone="error" text={phase.message} /> : null}
         {notice ? <Toast message={notice} onDismiss={() => setNotice("")} /> : null}
-        {!stallId ? <ActionButton label="Crear puesto" onPress={() => router.push("/productos?nuevo=1")} /> : null}
-        {stallId && !session ? (
-          <View style={{ gap: 8 }}>
+
+        {!stallId ? (
+          <EmptyState
+            title="Sin puesto"
+            message="Crea un puesto para empezar a cobrar."
+            actionLabel="Crear puesto"
+            onAction={() => router.push("/productos?nuevo=1")}
+          />
+        ) : null}
+
+        {stallId && !dayOpen ? (
+          <View
+            style={{
+              gap: space[8],
+              padding: space[12],
+              borderRadius: radius.card,
+              backgroundColor: color.warnSoft,
+              borderWidth: 1,
+              borderColor: color.warnSoft,
+            }}>
+            <Text style={[typography.label, { color: color.warn }]}>
+              Día sin abrir — se abrirá solo al cobrar, o ábrelo ahora.
+            </Text>
             <Field label="Efectivo inicial" keyboardType="decimal-pad" value={opening} onChangeText={setOpening} />
             <ActionButton label="Abrir día" onPress={openDay} />
           </View>
         ) : null}
-        <Field label="Buscar" value={query} onChangeText={setQuery} />
-        <ProductGrid products={visible} tileWidth={tile} onAdd={add} />
-        {visible.length === 0 ? (
+
+        {stallId ? (
+          <>
+            <Field label="Buscar producto…" value={query} onChangeText={setQuery} />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {categories.map((item) => (
+                <Pressable
+                  key={item}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Categoría ${item}`}
+                  onPress={() => setCategory(item)}
+                  style={{
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    borderRadius: radius.pill,
+                    backgroundColor: category === item ? color.ink : color.surface,
+                  }}>
+                  <Text
+                    style={{
+                      fontFamily: fontFamily.semibold,
+                      color: category === item ? color.bg : color.ink,
+                    }}>
+                    {item}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </>
+        ) : null}
+
+        {loading ? <SkeletonGrid count={6} tileHeight={160} /> : null}
+
+        {!loading && stallId && visible.length > 0 ? (
+          <ProductGrid
+            products={visible}
+            tileWidth={tile}
+            quantities={quantities}
+            onAdd={add}
+            onEditQuantity={setQtyProduct}
+          />
+        ) : null}
+
+        {!loading && stallId && products.length === 0 ? (
           <EmptyState
             title="Aún no hay productos"
             message="Registra el primero para empezar a vender."
@@ -293,39 +472,71 @@ export default function SellScreen() {
             onAction={() => router.push("/productos?nuevo=1")}
           />
         ) : null}
+
+        {!loading && stallId && products.length > 0 && visible.length === 0 ? (
+          <EmptyState title="Sin coincidencias" message="Prueba otra búsqueda o categoría." />
+        ) : null}
       </ScrollView>
 
-      {phase.kind === "done" ? <SaleDone sale={phase.sale} onNewSale={flow.reset} /> : null}
+      {phase.kind === "done" ? (
+        <SaleDone
+          sale={phase.sale}
+          onNewSale={() => {
+            setCheckoutOpen(false);
+            flow.reset();
+          }}
+        />
+      ) : null}
 
-      {sells && flow.state.cart.length > 0 && phase.kind !== "done" ? (
-        <CartBar cart={flow.state.cart} count={flow.count} total={flow.total} onBump={flow.bump}>
+      {collapsed ? (
+        <CartBar
+          cart={flow.state.cart}
+          count={flow.count}
+          total={flow.total}
+          collapsed
+          onOpenCheckout={openCheckout}
+          onBump={flow.bump}
+        />
+      ) : null}
+
+      {expandedCheckout ? (
+        <CartBar
+          cart={flow.state.cart}
+          count={flow.count}
+          total={flow.total}
+          collapsed={false}
+          onOpenCheckout={openCheckout}
+          onBump={flow.bump}>
           {phase.kind === "codi" ? (
             <CodiSheet
               intent={phase.intent}
               onIntentUpdated={flow.intentUpdated}
               onPaid={resolvePaidFromIntent}
-              onCancel={flow.closeCodi}
+              onCancel={() => {
+                flow.closeCodi();
+                setCheckoutOpen(false);
+              }}
               onRenewQr={renewCodiQr}
             />
-          ) : flow.canCharge ? (
+          ) : (
             <PaySheet
               total={flow.total}
               received={received}
               onChangeReceived={(value) => flow.openCash(value)}
               onChargeCash={chargeCash}
               onChargeCodi={chargeCodi}
-              showCashForm={phase.kind === "cash"}
-              onOpenCash={() => flow.openCash(formatCents(flow.total).replace("$", ""))}
             />
-          ) : null}
+          )}
         </CartBar>
       ) : null}
 
-      {!sells ? (
-        <View style={{ padding: 16 }}>
-          <ActionButton tone="outline" label="Ver ventas del día" onPress={() => router.push("/ventas")} />
-        </View>
-      ) : null}
+      <QtyEditor
+        product={qtyProduct}
+        quantity={qtyProduct ? quantities[qtyProduct.id] ?? 0 : 0}
+        visible={Boolean(qtyProduct)}
+        onChange={setProductQty}
+        onClose={() => setQtyProduct(null)}
+      />
     </Screen>
   );
 }

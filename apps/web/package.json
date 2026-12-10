@@ -48,7 +48,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test src/logic/behavior.test.ts src/logic/image.test.ts src/api/networkPolicy.test.ts src/features/sell/saleFlowReducer.test.ts src/features/sell/offlineQueue.test.ts src/ui/theme.test.ts"
+    "test": "node --experimental-strip-types --test src/logic/behavior.test.ts src/logic/avatarTone.test.ts src/logic/image.test.ts src/api/networkPolicy.test.ts src/features/sell/saleFlowReducer.test.ts src/features/sell/offlineQueue.test.ts src/ui/theme.test.ts"
   },
   "private": true
 }

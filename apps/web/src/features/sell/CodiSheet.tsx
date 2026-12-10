@@ -11,8 +11,8 @@ import {
   msUntilExpiry,
   normalizeCodiStatus,
 } from "@/features/sell/codiStatus";
-import { rules } from "@/logic/rules";
 import { ActionButton, Banner, font } from "@/ui/ui";
+import { color, space, type as typography } from "@/ui/theme";
 
 const POLL_MS = 3000;
 const MAX_NETWORK_FAILS = 3;
@@ -144,9 +144,13 @@ export function CodiSheet({
   }
 
   return (
-    <View style={{ alignItems: "center", gap: 8 }}>
+    <View style={{ alignItems: "center", gap: space[8] }}>
       {qr ? (
-        <Image source={{ uri: qr }} style={{ width: 220, height: 220 }} accessibilityLabel="Código QR CoDi" />
+        <Image
+          source={{ uri: qr }}
+          style={{ width: 240, height: 240, borderRadius: 12 }}
+          accessibilityLabel="Código QR CoDi"
+        />
       ) : (
         <Text selectable style={{ fontFamily: font.regular }}>
           {intent.qr_string}
@@ -156,7 +160,7 @@ export function CodiSheet({
       {expired || uiStatus === "expired" ? (
         <Banner tone="error" text="El QR venció" />
       ) : (
-        <Text style={{ fontFamily: font.medium, color: rules.ink }}>
+        <Text style={[typography.label, { color: color.ink, textAlign: "center" }]}>
           {countdown ? `Esperando el pago… ${countdown}` : "Esperando el pago…"}
         </Text>
       )}
