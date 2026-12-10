@@ -1,0 +1,16 @@
+---
+description: Flujo de venta, CoDi e idempotencia
+globs:
+  - apps/web/src/app/(app)/vender.tsx
+  - apps/web/src/features/sell/**
+  - apps/web/src/logic/offline.ts
+  - apps/web/src/logic/money.ts
+---
+
+# Vender / CoDi
+
+- Máquina de estados: `cart | cash | codi | done | error`. Al `done`/`cancel` limpia carrito, intent y received.
+- Una `draftKey` por borrador: nace al llenar el carrito, se regenera si el carrito cambia, se reutiliza en reintentos. CoDi: `${draftKey}-codi`.
+- Si el POST de venta ok y el GET falla, reintenta solo el GET.
+- Polling CoDi cada 3 s con limpieza al desmontar; QR vencido → generar nuevo; Cancelar no presenta la venta como cobrada.
+- Cola offline por `business_id` en AsyncStorage (no SecureStore); tope 200; sync en lotes de 50.
