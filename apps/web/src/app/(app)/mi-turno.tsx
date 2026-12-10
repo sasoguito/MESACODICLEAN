@@ -6,6 +6,7 @@ import { ApiError, mesa } from "@/api/client";
 import type { AttendanceOut } from "@/api/types";
 import { useSession } from "@/auth/session";
 import { rules } from "@/logic/rules";
+import { Toast } from "@/ui/Toast";
 import { ActionButton, Banner, Card, Muted, Screen, Title, font } from "@/ui/ui";
 
 export default function MyShiftScreen() {
@@ -84,7 +85,7 @@ export default function MyShiftScreen() {
         <Title>Mi Turno</Title>
         <Muted>{`${profile?.employee?.full_name ?? "Empleado"} · código ${profile?.employee?.code ?? ""}`}</Muted>
         {error ? <Banner tone="error" text={error} /> : null}
-        {notice ? <Banner tone="ok" text={notice} /> : null}
+        {notice ? <Toast message={notice} onDismiss={() => setNotice("")} /> : null}
         <ActionButton label="¿Ya llegaste? Registrar llegada" onPress={checkIn} />
         <Text style={{ fontFamily: font.medium, color: rules.muted }}>¿Mañana vas?</Text>
         <ActionButton label="Sí voy" onPress={() => respond("yes")} />

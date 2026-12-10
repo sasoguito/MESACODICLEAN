@@ -7,8 +7,9 @@ test("color tokens", () => {
   assert.equal(color.ink, "#0F1115");
   assert.equal(color.bg, "#FFFFFF");
   assert.equal(color.surface, "#F4F5F7");
-  assert.equal(color.codi, "#FF6B00");
-  assert.equal(color.ok, "#12A150");
+  assert.equal(color.muted, "#555C6A");
+  assert.equal(color.codi, "#E86200");
+  assert.equal(color.ok, "#0C7A3A");
   assert.equal(color.danger, "#D92D20");
 });
 

@@ -2,17 +2,20 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Clipboard from "expo-clipboard";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Linking, Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { Linking, Pressable, RefreshControl, ScrollView, Switch, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import type { EmployeeOut, StallOut } from "@/api/types";
 import { useSession } from "@/auth/session";
+import { hapticError, hapticSuccess } from "@/logic/haptics";
 import { pickCompressedSquarePhoto } from "@/logic/image";
 import { normalizeMxPhone } from "@/logic/money";
 import { waMeUrl } from "@/logic/whatsappPrefs";
 import { EmptyState } from "@/ui/EmptyState";
+import { ErrorState } from "@/ui/ErrorState";
 import { Pill } from "@/ui/Pill";
 import { Sheet } from "@/ui/Sheet";
+import { SkeletonList } from "@/ui/SkeletonList";
 import { Toast } from "@/ui/Toast";
 import { ActionButton, Avatar, Banner, Card, Field, Screen, Title } from "@/ui/ui";
 import { color, fontFamily, radius, space, type as typography } from "@/ui/theme";
@@ -63,25 +66,53 @@ export default function EmployeesScreen() {
   const [canMerchandise, setCanMerchandise] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const fetchLists = useCallback(async () => {
+    const [people, stallList] = await Promise.all([mesa.employees(), mesa.stalls()]);
+    setEmployees(people);
+    setStalls(stallList.filter((stall) => stall.is_active));
+  }, []);
 
   const load = useCallback(() => {
-    if (!profile || profile.user.role !== "owner") return undefined;
+    if (!profile || profile.user.role !== "owner") {
+      setLoading(false);
+      return undefined;
+    }
     let alive = true;
-    Promise.all([mesa.employees(), mesa.stalls()])
-      .then(([people, stallList]) => {
-        if (!alive) return;
-        setEmployees(people);
-        setStalls(stallList.filter((stall) => stall.is_active));
-      })
+    setError("");
+    void fetchLists()
       .catch((err: unknown) => {
-        if (alive) setError(err instanceof ApiError ? err.message : "No se pudieron cargar los empleados.");
+        if (!alive) return;
+        setError(err instanceof ApiError ? err.message : "No se pudieron cargar los empleados.");
+        void hapticError();
+      })
+      .finally(() => {
+        if (!alive) return;
+        setLoading(false);
+        setRefreshing(false);
       });
     return () => {
       alive = false;
     };
-  }, [profile]);
+  }, [profile, fetchLists]);
 
   useFocusEffect(load);
+
+  async function onRefresh() {
+    setRefreshing(true);
+    setError("");
+    try {
+      await fetchLists();
+    } catch (err: unknown) {
+      setError(err instanceof ApiError ? err.message : "No se pudieron cargar los empleados.");
+      void hapticError();
+    } finally {
+      setRefreshing(false);
+      setLoading(false);
+    }
+  }
 
   if (!profile) return null;
   if (profile.user.role !== "owner") {
@@ -148,14 +179,12 @@ export default function EmployeesScreen() {
           person.id === created.id ? { ...person, invite_url: created.invite_url ?? person.invite_url } : person,
         ),
       );
-      setNotice(
-        created.invite_url
-          ? `${created.nickname} entra con el código ${created.code}.`
-          : `${created.nickname} entra con el código ${created.code}.`,
-      );
+      setNotice(`${created.nickname} entra con el código ${created.code}.`);
+      void hapticSuccess();
       closeSheet();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo crear al empleado.");
+      void hapticError();
     }
   }
 
@@ -198,7 +227,10 @@ export default function EmployeesScreen() {
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ padding: space[16], gap: space[12] }} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={{ padding: space[16], gap: space[12] }}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space[12] }}>
           <Title>Empleados</Title>
           <Pressable
@@ -217,18 +249,22 @@ export default function EmployeesScreen() {
           </Pressable>
         </View>
 
-        {error && !sheetOpen ? <Banner tone="error" text={error} /> : null}
+        {error && !sheetOpen && !loading ? <ErrorState message={error} onRetry={() => void onRefresh()} /> : null}
         {notice ? <Toast message={notice} onDismiss={() => setNotice("")} /> : null}
 
-        {employees.length === 0 ? (
+        {loading ? <SkeletonList count={4} accessibilityLabel="Cargando empleados" /> : null}
+
+        {!loading && employees.length === 0 ? (
           <EmptyState
             title="Sin empleados"
             message="Agrega a quien vende contigo y comparte su código por WhatsApp."
             actionLabel="Agregar empleado"
             onAction={openSheet}
           />
-        ) : (
-          employees.map((employee) => (
+        ) : null}
+
+        {!loading && employees.length > 0
+          ? employees.map((employee) => (
             <Card key={employee.id}>
               <View style={{ flexDirection: "row", gap: space[12], alignItems: "center" }}>
                 <Avatar
@@ -307,7 +343,7 @@ export default function EmployeesScreen() {
               </Pressable>
             </Card>
           ))
-        )}
+          : null}
       </ScrollView>
 
       <Sheet

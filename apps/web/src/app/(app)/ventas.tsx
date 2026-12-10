@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
-import { Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { Linking, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import {
@@ -15,6 +15,7 @@ import {
   type StallOut,
 } from "@/api/types";
 import { useSession } from "@/auth/session";
+import { hapticError, hapticSuccess } from "@/logic/haptics";
 import { formatCents, isDayOpen, pesosToCents } from "@/logic/money";
 import {
   formatSaleTime,
@@ -25,8 +26,10 @@ import {
 } from "@/logic/salesPeriod";
 import { loadWhatsAppPrefs, waMeUrl } from "@/logic/whatsappPrefs";
 import { EmptyState } from "@/ui/EmptyState";
+import { ErrorState } from "@/ui/ErrorState";
 import { Money } from "@/ui/Money";
 import { Pill } from "@/ui/Pill";
+import { SkeletonList } from "@/ui/SkeletonList";
 import { Toast } from "@/ui/Toast";
 import { ActionButton, Banner, Card, Field, Screen, Segments, Title } from "@/ui/ui";
 import { color, fontFamily, radius, space, type as typography } from "@/ui/theme";
@@ -58,49 +61,75 @@ export default function SalesScreen() {
   const [concept, setConcept] = useState("");
   const [expenseAmount, setExpenseAmount] = useState("");
   const [reportText, setReportText] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   const bounds = useMemo(() => salesPeriodBounds(period), [period]);
 
-  const load = useCallback(() => {
-    let alive = true;
+  const fetchLists = useCallback(async () => {
     setDue((current) => current || new Date(Date.now() + 86400000).toISOString().slice(0, 10));
     const range = salesPeriodBounds(period);
-    Promise.all([
-      mesa.stalls(),
-      mesa.products(),
-      mesa.sales(undefined, { dateFrom: range.fromIso, dateTo: range.toIso, limit: 200 }),
-      mesa.credits(),
-      mesa.expenses(),
-      mesa.cashCuts(),
-      mesa.report(range.reportPeriod).catch(() => mesa.report("today")),
-      mesa.report("today"),
-    ])
-      .then(([stallList, productList, saleList, creditList, expenseList, cutList, periodSummary, todaySummary]) => {
-        if (!alive) return;
-        const active = stallList.filter((stall) => stall.is_active);
-        setStalls(active);
-        setStallId((current) => current ?? profile?.employee?.default_stall_id ?? active[0]?.id ?? null);
-        setProducts(productList);
-        setProductId((current) => current ?? productList[0]?.id ?? null);
-        setSales(saleList);
-        setCredits(creditList);
-        setExpenses(expenseList);
-        setCuts(cutList);
-        setSummary(periodSummary);
-        setCutSummary(todaySummary);
-        setReportText(
-          `${formatCents(periodSummary.sales.total_cents)} en ${periodSummary.sales.sales_count} ventas. Gastos ${formatCents(periodSummary.expenses.total_cents)}. Merma ${periodSummary.waste.units} pzas. Utilidad ${formatCents(periodSummary.utility_cents)}.`,
-        );
-      })
+    const [stallList, productList, saleList, creditList, expenseList, cutList, periodSummary, todaySummary] =
+      await Promise.all([
+        mesa.stalls(),
+        mesa.products(),
+        mesa.sales(undefined, { dateFrom: range.fromIso, dateTo: range.toIso, limit: 200 }),
+        mesa.credits(),
+        mesa.expenses(),
+        mesa.cashCuts(),
+        mesa.report(range.reportPeriod).catch(() => mesa.report("today")),
+        mesa.report("today"),
+      ]);
+    const active = stallList.filter((stall) => stall.is_active);
+    setStalls(active);
+    setStallId((current) => current ?? profile?.employee?.default_stall_id ?? active[0]?.id ?? null);
+    setProducts(productList);
+    setProductId((current) => current ?? productList[0]?.id ?? null);
+    setSales(saleList);
+    setCredits(creditList);
+    setExpenses(expenseList);
+    setCuts(cutList);
+    setSummary(periodSummary);
+    setCutSummary(todaySummary);
+    setReportText(
+      `${formatCents(periodSummary.sales.total_cents)} en ${periodSummary.sales.sales_count} ventas. Gastos ${formatCents(periodSummary.expenses.total_cents)}. Merma ${periodSummary.waste.units} pzas. Utilidad ${formatCents(periodSummary.utility_cents)}.`,
+    );
+  }, [period, profile?.employee?.default_stall_id]);
+
+  const load = useCallback(() => {
+    let alive = true;
+    setError("");
+    void fetchLists()
       .catch((err: unknown) => {
-        if (alive) setError(err instanceof ApiError ? err.message : "No se pudieron cargar las ventas.");
+        if (!alive) return;
+        setError(err instanceof ApiError ? err.message : "No se pudieron cargar las ventas.");
+        void hapticError();
+      })
+      .finally(() => {
+        if (!alive) return;
+        setLoading(false);
+        setRefreshing(false);
       });
     return () => {
       alive = false;
     };
-  }, [period, profile?.employee?.default_stall_id]);
+  }, [fetchLists]);
 
   useFocusEffect(load);
+
+  async function onRefresh() {
+    setRefreshing(true);
+    setError("");
+    try {
+      await fetchLists();
+    } catch (err: unknown) {
+      setError(err instanceof ApiError ? err.message : "No se pudieron cargar las ventas.");
+      void hapticError();
+    } finally {
+      setRefreshing(false);
+      setLoading(false);
+    }
+  }
 
   const countedCents = pesosToCents(counted);
   const expectedCash = cutSummary?.sales.cash_cents ?? 0;
@@ -167,8 +196,10 @@ export default function SalesScreen() {
       setCutSummary(await mesa.report("today"));
       setCounted("");
       setNotice(`Día cerrado · ${cut.result}. Diferencia ${formatCents(cut.difference_cents)}.`);
+      void hapticSuccess();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo cerrar el día.");
+      void hapticError();
     }
   }
 
@@ -214,7 +245,10 @@ export default function SalesScreen() {
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ padding: space[16], gap: space[12] }} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={{ padding: space[16], gap: space[12] }}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}>
         <Title>Ventas</Title>
         <Segments
           value={segment}
@@ -228,10 +262,12 @@ export default function SalesScreen() {
             { id: "gastos", label: "Gastos" },
           ]}
         />
-        {error ? <Banner tone="error" text={error} /> : null}
+        {error && !loading ? <ErrorState message={error} onRetry={() => void onRefresh()} /> : null}
         {notice ? <Toast message={notice} onDismiss={() => setNotice("")} /> : null}
 
-        {segment === "ventas" ? (
+        {segment === "ventas" && loading ? <SkeletonList count={6} accessibilityLabel="Cargando ventas" /> : null}
+
+        {segment === "ventas" && !loading ? (
           <View style={{ gap: space[12] }}>
             <View style={{ flexDirection: "row", gap: space[8] }}>
               {(

@@ -1,8 +1,7 @@
 import NetInfo from "@react-native-community/netinfo";
-import * as Haptics from "expo-haptics";
 import { router, useFocusEffect, type Href } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, Text, useWindowDimensions, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import { cashIdempotencyKey, codiIdempotencyKey } from "@/api/saleWrite";
@@ -30,8 +29,10 @@ import {
   syncOfflineQueue,
 } from "@/features/sell/offlineSync";
 import { canSell } from "@/logic/guide";
+import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
 import { formatCents, isDayOpen, pesosToCents } from "@/logic/money";
 import { EmptyState } from "@/ui/EmptyState";
+import { ErrorState } from "@/ui/ErrorState";
 import { Money } from "@/ui/Money";
 import { OfflinePill } from "@/ui/OfflinePill";
 import { SkeletonGrid } from "@/ui/Skeleton";
@@ -55,6 +56,8 @@ export default function SellScreen() {
   const [queued, setQueued] = useState(0);
   const [offline, setOffline] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [qtyProduct, setQtyProduct] = useState<ProductOut | null>(null);
   const [report, setReport] = useState<ReportSummaryOut | null>(null);
@@ -86,43 +89,63 @@ export default function SellScreen() {
     }
   }, []);
 
+  const fetchLists = useCallback(async () => {
+    const tasks: Promise<unknown>[] = [mesa.stalls(), mesa.products()];
+    if (collaborativoOwner) tasks.push(mesa.report().catch(() => null));
+    const [stallList, productList, summary] = await Promise.all(tasks);
+    const active = (stallList as StallOut[]).filter((stall) => stall.is_active);
+    setStalls(active);
+    setProducts(productList as ProductOut[]);
+    if (summary) setReport(summary as ReportSummaryOut);
+    const preferred = profile?.employee?.default_stall_id;
+    const next = active.find((stall) => stall.id === preferred)?.id ?? active[0]?.id ?? null;
+    setStallId(next);
+    if (next) {
+      const sessions = await mesa.sessions(next);
+      setSession(sessions.find(isDayOpen) ?? null);
+    }
+    await refreshQueue();
+  }, [collaborativoOwner, profile?.employee?.default_stall_id, refreshQueue]);
+
   const load = useCallback(() => {
     let alive = true;
     setLoading(true);
-    const tasks: Promise<unknown>[] = [mesa.stalls(), mesa.products()];
-    if (collaborativoOwner) tasks.push(mesa.report().catch(() => null));
-
-    Promise.all(tasks)
-      .then(async ([stallList, productList, summary]) => {
-        if (!alive) return;
-        const active = (stallList as StallOut[]).filter((stall) => stall.is_active);
-        setStalls(active);
-        setProducts(productList as ProductOut[]);
-        if (summary) setReport(summary as ReportSummaryOut);
-        const preferred = profile?.employee?.default_stall_id;
-        const next = active.find((stall) => stall.id === preferred)?.id ?? active[0]?.id ?? null;
-        setStallId(next);
-        if (next) {
-          const sessions = await mesa.sessions(next);
-          if (!alive) return;
-          setSession(sessions.find(isDayOpen) ?? null);
-        }
-        await refreshQueue();
-      })
+    setLoadError("");
+    void fetchLists()
       .catch((err: unknown) => {
-        if (alive) {
-          setFlowError(err instanceof ApiError ? err.message : "No se pudo cargar la caja.");
-        }
+        if (!alive) return;
+        const message = err instanceof ApiError ? err.message : "No se pudo cargar la caja.";
+        setLoadError(message);
+        setFlowError(message);
+        void hapticError();
       })
       .finally(() => {
-        if (alive) setLoading(false);
+        if (!alive) return;
+        setLoading(false);
+        setRefreshing(false);
       });
     return () => {
       alive = false;
     };
-  }, [collaborativoOwner, profile?.employee?.default_stall_id, refreshQueue, setFlowError]);
+  }, [fetchLists, setFlowError]);
 
   useFocusEffect(load);
+
+  async function onRefresh() {
+    setRefreshing(true);
+    setLoadError("");
+    try {
+      await fetchLists();
+    } catch (err: unknown) {
+      const message = err instanceof ApiError ? err.message : "No se pudo cargar la caja.";
+      setLoadError(message);
+      setFlowError(message);
+      void hapticError();
+    } finally {
+      setRefreshing(false);
+      setLoading(false);
+    }
+  }
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -161,7 +184,7 @@ export default function SellScreen() {
     if (!product.is_available) return;
     setNotice("");
     flow.addItem(product);
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+    void hapticLight();
   }
 
   function openCheckout() {
@@ -212,6 +235,7 @@ export default function SellScreen() {
       payload.day_session_id = day.id;
       const sale = await mesa.createSale(payload);
       flow.paid(sale);
+      void hapticSuccess();
       setNotice(`Cobrado ${sale.folio}. Cambio ${formatCents(sale.change_cents)}.`);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 0 || err.code === "RED")) {
@@ -224,6 +248,7 @@ export default function SellScreen() {
           const queuedResult = await enqueueOfflineSaleForBusiness(businessId, payload);
           if (!queuedResult.ok) {
             flow.setError(queuedResult.message);
+            void hapticError();
             return;
           }
           flow.cancel();
@@ -236,15 +261,12 @@ export default function SellScreen() {
         }
       }
       flow.setError(err instanceof ApiError ? err.message : "No se pudo cobrar.");
+      void hapticError();
     }
   }
 
   async function celebratePaid(sale: { folio: string }) {
-    try {
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch {
-      // web / dispositivos sin háptica
-    }
+    await hapticSuccess();
     setNotice(`CoDi pagado · ${sale.folio}`);
   }
 
@@ -282,6 +304,7 @@ export default function SellScreen() {
       }
     } catch (err) {
       flow.setError(err instanceof ApiError ? err.message : "No se pudo crear el cobro CoDi.");
+      void hapticError();
     }
   }
 
@@ -305,8 +328,11 @@ export default function SellScreen() {
   if (collaborativoOwner) {
     return (
       <Screen>
-        <ScrollView contentContainerStyle={{ padding: space[16], gap: space[12] }}>
+        <ScrollView
+          contentContainerStyle={{ padding: space[16], gap: space[12] }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}>
           <Title>Hoy</Title>
+          {loadError ? <ErrorState message={loadError} onRetry={() => void onRefresh()} /> : null}
           <OfflinePill
             pending={queued}
             offline={offline}
@@ -356,7 +382,8 @@ export default function SellScreen() {
           gap: space[12],
           paddingBottom: flow.state.cart.length || phase.kind === "done" ? 200 : 24,
         }}
-        keyboardShouldPersistTaps="handled">
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <Title>Vender</Title>
           <OfflinePill
@@ -366,6 +393,7 @@ export default function SellScreen() {
             onPress={() => router.push("/pendientes" as Href)}
           />
         </View>
+        {loadError && !loading ? <ErrorState message={loadError} onRetry={() => void onRefresh()} /> : null}
 
         {stalls.length > 1 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>

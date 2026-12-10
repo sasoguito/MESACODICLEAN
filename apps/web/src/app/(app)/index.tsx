@@ -1,13 +1,15 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect, type Href } from "expo-router";
 import { useCallback, useEffect, useState, type ComponentProps } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import type { PeyOnboardingStatus, ReportSummaryOut } from "@/api/types";
 import { useSession } from "@/auth/session";
 import { guideSteps } from "@/logic/guide";
+import { hapticError } from "@/logic/haptics";
 import { homeTitle } from "@/logic/tabs";
+import { ErrorState } from "@/ui/ErrorState";
 import { Money } from "@/ui/Money";
 import { Pill } from "@/ui/Pill";
 import { Banner, Card, Screen, Title } from "@/ui/ui";
@@ -32,31 +34,50 @@ export default function HomeScreen() {
   const [report, setReport] = useState<ReportSummaryOut | null>(null);
   const [onboarding, setOnboarding] = useState<PeyOnboardingStatus | null>(null);
   const [error, setError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+
+  const fetchHome = useCallback(async () => {
+    const [items, summary, peyStatus] = await Promise.all([
+      mesa.products(),
+      mesa.report(),
+      mesa.onboarding().catch(() => null),
+    ]);
+    setProducts(items.length);
+    setReport(summary);
+    setOnboarding(peyStatus);
+  }, []);
 
   const load = useCallback(() => {
     let alive = true;
     setError("");
-    Promise.all([
-      mesa.products(),
-      mesa.report(),
-      mesa.onboarding().catch(() => null),
-    ])
-      .then(([items, summary, peyStatus]) => {
-        if (!alive) return;
-        setProducts(items.length);
-        setReport(summary);
-        setOnboarding(peyStatus);
-      })
+    void fetchHome()
       .catch((err: unknown) => {
         if (!alive) return;
         setError(err instanceof ApiError ? err.message : "No se pudo cargar el inicio.");
+        void hapticError();
+      })
+      .finally(() => {
+        if (alive) setRefreshing(false);
       });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [fetchHome]);
 
   useFocusEffect(load);
+
+  async function onRefresh() {
+    setRefreshing(true);
+    setError("");
+    try {
+      await fetchHome();
+    } catch (err: unknown) {
+      setError(err instanceof ApiError ? err.message : "No se pudo cargar el inicio.");
+      void hapticError();
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   useEffect(() => {
     if (profile?.user.role === "employee") router.replace("/vender");
@@ -75,7 +96,9 @@ export default function HomeScreen() {
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ padding: space[20], gap: space[16] }}>
+      <ScrollView
+        contentContainerStyle={{ padding: space[20], gap: space[16] }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}>
         <View style={{ gap: space[8] }}>
           <Title>{title}</Title>
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space[8] }}>
@@ -87,7 +110,7 @@ export default function HomeScreen() {
           </Text>
         </View>
 
-        {error ? <Banner tone="error" text={error} /> : null}
+        {error ? <ErrorState message={error} onRetry={() => void onRefresh()} /> : null}
 
         {profile.business.mode === "colaborativo" ? (
           <Banner text="En Colaborativo supervisas. Quien vende es el empleado con su código." />

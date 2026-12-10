@@ -2,12 +2,15 @@
 
 export const color = {
   ink: "#0F1115",
-  muted: "#5B6270",
+  /** Texto secundario: ≥4.5:1 sobre `bg` (AA cuerpo). */
+  muted: "#555C6A",
   line: "#E4E6EA",
   bg: "#FFFFFF",
   surface: "#F4F5F7",
-  codi: "#FF6B00",
-  ok: "#12A150",
+  /** Naranja CoDi: ≥3:1 con texto blanco en botones. */
+  codi: "#E86200",
+  /** Éxito: ≥4.5:1 sobre `okSoft` y `bg`. */
+  ok: "#0C7A3A",
   okSoft: "#E8F6EE",
   danger: "#D92D20",
   dangerSoft: "#FDECEA",

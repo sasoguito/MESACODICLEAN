@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Alert, Platform, ScrollView, Text, View } from "react-native";
+import { Alert, Platform, RefreshControl, ScrollView, Text, View } from "react-native";
 
 import { useSession } from "@/auth/session";
 import {
@@ -13,8 +13,10 @@ import {
 import { persistAndEmit, syncOfflineQueue } from "@/features/sell/offlineSync";
 import { loadOfflineQueue } from "@/features/sell/offlineStore";
 import { formatCents } from "@/logic/money";
-import { rules } from "@/logic/rules";
-import { ActionButton, BackButton, Banner, Screen, Title, font } from "@/ui/ui";
+import { EmptyState } from "@/ui/EmptyState";
+import { Toast } from "@/ui/Toast";
+import { ActionButton, BackButton, Banner, Screen, Title } from "@/ui/ui";
+import { color, fontFamily, space, type as typography } from "@/ui/theme";
 
 function saleLabel(sale: {
   idempotency_key: string;
@@ -32,6 +34,7 @@ export default function PendientesScreen() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const reload = useCallback(() => {
     if (!businessId) return;
@@ -49,6 +52,16 @@ export default function PendientesScreen() {
       return reload();
     }, [reload]),
   );
+
+  async function onRefresh() {
+    if (!businessId) return;
+    setRefreshing(true);
+    try {
+      setSnapshot(await loadOfflineQueue(businessId));
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   const totals = queueTotals(snapshot);
 
@@ -111,58 +124,69 @@ export default function PendientesScreen() {
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={{ padding: space[16], gap: space[12] }}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}>
         <BackButton onPress={() => router.back()} />
         <Title>Pendientes</Title>
-        <Text style={{ fontFamily: font.regular, color: rules.muted }}>
+        <Text style={[typography.body, { color: color.muted }]}>
           {totals.pending} en cola · {totals.failed} por revisar
         </Text>
-        {notice ? <Banner tone="ok" text={notice} /> : null}
+        {notice ? <Toast message={notice} onDismiss={() => setNotice("")} /> : null}
         {error ? <Banner tone="error" text={error} /> : null}
         <ActionButton label={busy ? "Sincronizando…" : "Sincronizar ahora"} onPress={() => void syncNow()} />
 
-        <Text style={{ fontFamily: font.semibold, fontSize: 16, color: rules.ink }}>En cola</Text>
-        {snapshot.pending.length === 0 ? (
-          <Text style={{ fontFamily: font.regular, color: rules.muted }}>Nada pendiente de envío.</Text>
-        ) : (
-          snapshot.pending.map((sale) => (
-            <View
-              key={sale.idempotency_key}
-              style={{
-                padding: 12,
-                borderRadius: 12,
-                backgroundColor: rules.paper,
-                borderWidth: 1,
-                borderColor: rules.line,
-                gap: 4,
-              }}>
-              <Text style={{ fontFamily: font.medium, color: rules.ink }}>{saleLabel(sale)}</Text>
-              <Text style={{ fontFamily: font.regular, color: rules.muted, fontSize: 12 }}>
-                {sale.client_created_at ?? "sin fecha local"}
-              </Text>
-            </View>
-          ))
-        )}
+        <Text style={[typography.label, { fontFamily: fontFamily.semibold, color: color.ink }]}>En cola</Text>
+        {snapshot.pending.length === 0 && snapshot.failed.length === 0 ? (
+          <EmptyState title="Sin pendientes" message="Las ventas offline aparecerán aquí." />
+        ) : null}
+        {snapshot.pending.length === 0 && snapshot.failed.length > 0 ? (
+          <Text style={[typography.body, { color: color.muted }]}>Nada pendiente de envío.</Text>
+        ) : null}
+        {snapshot.pending.length > 0
+          ? snapshot.pending.map((sale) => (
+              <View
+                key={sale.idempotency_key}
+                style={{
+                  padding: space[12],
+                  borderRadius: 12,
+                  backgroundColor: color.surface,
+                  borderWidth: 1,
+                  borderColor: color.line,
+                  gap: 4,
+                }}>
+                <Text style={[typography.label, { fontFamily: fontFamily.medium, color: color.ink }]}>
+                  {saleLabel(sale)}
+                </Text>
+                <Text style={[typography.caption, { color: color.muted }]}>
+                  {sale.client_created_at ?? "sin fecha local"}
+                </Text>
+              </View>
+            ))
+          : null}
 
-        <Text style={{ fontFamily: font.semibold, fontSize: 16, color: rules.ink }}>Por revisar</Text>
+        <Text style={[typography.label, { fontFamily: fontFamily.semibold, color: color.ink }]}>Por revisar</Text>
         {snapshot.failed.length === 0 ? (
-          <Text style={{ fontFamily: font.regular, color: rules.muted }}>Sin errores del servidor.</Text>
+          <Text style={[typography.body, { color: color.muted }]}>Sin errores del servidor.</Text>
         ) : (
           snapshot.failed.map((item) => (
             <View
               key={item.sale.idempotency_key}
               style={{
-                padding: 12,
+                padding: space[12],
                 borderRadius: 12,
-                backgroundColor: rules.paper,
+                backgroundColor: color.surface,
                 borderWidth: 1,
-                borderColor: rules.line,
-                gap: 8,
+                borderColor: color.line,
+                gap: space[8],
               }}>
-              <Text style={{ fontFamily: font.medium, color: rules.ink }}>{saleLabel(item.sale)}</Text>
-              <Text style={{ fontFamily: font.regular, color: "#D92D20" }}>{item.detail}</Text>
-              <Text style={{ fontFamily: font.regular, color: rules.muted, fontSize: 12 }}>{item.failed_at}</Text>
-              <View style={{ flexDirection: "row", gap: 8 }}>
+              <Text style={[typography.label, { fontFamily: fontFamily.medium, color: color.ink }]}>
+                {saleLabel(item.sale)}
+              </Text>
+              <Text style={[typography.body, { color: color.danger }]}>{item.detail}</Text>
+              <Text style={[typography.caption, { color: color.muted }]}>{item.failed_at}</Text>
+              <View style={{ flexDirection: "row", gap: space[8] }}>
                 <View style={{ flex: 1 }}>
                   <ActionButton label="Reintentar" onPress={() => void onRetry(item.sale.idempotency_key)} />
                 </View>

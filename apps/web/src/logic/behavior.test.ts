@@ -88,7 +88,7 @@ test("decideBootFailure", () => {
 test("visual tokens used by cobro", () => {
   assert.equal(rules.cobrarHeight, 52);
   assert.equal(rules.codiHeight, 56);
-  assert.equal(rules.codiColor, "#FF6B00");
+  assert.equal(rules.codiColor, "#E86200");
   assert.equal(rules.cashQuick.length, 4);
   assert.equal(rules.canvas, "#FFFFFF");
   assert.equal(rules.ink, "#0F1115");

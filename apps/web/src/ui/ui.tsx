@@ -20,7 +20,11 @@ import { color, fontFamily, radius, size, space, type as typography } from "@/ui
 export const font = fontFamily;
 
 export function Screen({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <View style={[styles.screen, style]}>{children}</View>;
+  return (
+    <View style={[styles.screen, style]}>
+      <View style={styles.screenInner}>{children}</View>
+    </View>
+  );
 }
 
 export function BackButton({ fallback, onPress }: { fallback?: Href; onPress?: () => void }) {
@@ -83,6 +87,7 @@ export function Field({
         accessibilityLabel={label}
         placeholderTextColor={color.muted}
         style={styles.input}
+        maxFontSizeMultiplier={2}
         {...props}
       />
     </View>
@@ -121,7 +126,11 @@ export function ActionButton({
       {busy ? (
         <ActivityIndicator color={tone === "outline" ? color.ink : color.bg} />
       ) : (
-        <Text style={[styles.buttonText, tone === "outline" && styles.outlineText]}>{label}</Text>
+        <Text
+          maxFontSizeMultiplier={1.4}
+          style={[styles.buttonText, tone === "outline" && styles.outlineText]}>
+          {label}
+        </Text>
       )}
     </Pressable>
   );
@@ -191,9 +200,11 @@ export function Card({ children }: { children: ReactNode }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.bg },
+  /** Contenedor centrado: web 480 px; teléfono estrecho (360) usa todo el ancho. */
+  screenInner: { flex: 1, width: "100%", maxWidth: 480, alignSelf: "center" },
   title: { ...typography.title },
   muted: { ...typography.label, color: color.muted },
-  back: { minHeight: 44, justifyContent: "center" },
+  back: { minHeight: 44, justifyContent: "center", paddingVertical: space[4] },
   backText: { ...typography.body, fontFamily: fontFamily.semibold },
   banner: {
     backgroundColor: color.surface,

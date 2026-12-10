@@ -1,17 +1,20 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
-import { Modal, Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { Modal, Pressable, RefreshControl, ScrollView, Switch, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import { BOX_SIZES, CATEGORIES, type ProductOut, type StallOut, type StockLevelOut } from "@/api/types";
+import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
 import { pickCompressedSquarePhoto, takeCompressedSquarePhoto } from "@/logic/image";
 import { pesosToCents } from "@/logic/money";
-import { Money } from "@/ui/Money";
 import { EmptyState } from "@/ui/EmptyState";
+import { ErrorState } from "@/ui/ErrorState";
+import { Money } from "@/ui/Money";
 import { Sheet } from "@/ui/Sheet";
+import { SkeletonList } from "@/ui/SkeletonList";
 import { Toast } from "@/ui/Toast";
-import { ActionButton, Avatar, Banner, Field, Screen, Segments, Title } from "@/ui/ui";
+import { ActionButton, Avatar, Field, Screen, Segments, Title } from "@/ui/ui";
 import { color, fontFamily, radius, space, type as typography } from "@/ui/theme";
 
 type Segment = "catalogo" | "inventario";
@@ -40,27 +43,56 @@ export default function ProductsScreen() {
   const [mode, setMode] = useState<"unidad" | "caja">("unidad");
   const [editing, setEditing] = useState<ProductOut | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const fetchLists = useCallback(async () => {
+    const [productList, stallList, stockList] = await Promise.all([
+      mesa.products(),
+      mesa.stalls(),
+      mesa.stock(),
+    ]);
+    setProducts(productList);
+    setStalls(stallList.filter((stall) => stall.is_active));
+    setStock(stockList);
+    setStallId((current) => current ?? stallList.find((stall) => stall.is_active)?.id ?? null);
+    setProductId((current) => current ?? productList[0]?.id ?? null);
+  }, []);
 
   const load = useCallback(() => {
     let alive = true;
-    Promise.all([mesa.products(), mesa.stalls(), mesa.stock()])
-      .then(([productList, stallList, stockList]) => {
-        if (!alive) return;
-        setProducts(productList);
-        setStalls(stallList.filter((stall) => stall.is_active));
-        setStock(stockList);
-        setStallId((current) => current ?? stallList.find((stall) => stall.is_active)?.id ?? null);
-        setProductId((current) => current ?? productList[0]?.id ?? null);
-      })
+    setError("");
+    void fetchLists()
       .catch((err: unknown) => {
-        if (alive) setError(err instanceof ApiError ? err.message : "No se pudieron cargar los productos.");
+        if (!alive) return;
+        setError(err instanceof ApiError ? err.message : "No se pudieron cargar los productos.");
+        void hapticError();
+      })
+      .finally(() => {
+        if (!alive) return;
+        setLoading(false);
+        setRefreshing(false);
       });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [fetchLists]);
 
   useFocusEffect(load);
+
+  async function onRefresh() {
+    setRefreshing(true);
+    setError("");
+    try {
+      await fetchLists();
+    } catch (err: unknown) {
+      setError(err instanceof ApiError ? err.message : "No se pudieron cargar los productos.");
+      void hapticError();
+    } finally {
+      setRefreshing(false);
+      setLoading(false);
+    }
+  }
 
   useFocusEffect(
     useCallback(() => {
@@ -149,10 +181,12 @@ export default function ProductsScreen() {
         ? await mesa.updateProduct(editing.id, body)
         : await mesa.createProduct(body);
       setNotice(`${saved.name} quedó guardado.`);
+      void hapticSuccess();
       closeSheet();
       setProducts(await mesa.products());
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo guardar.");
+      void hapticError();
     }
   }
 
@@ -168,11 +202,13 @@ export default function ProductsScreen() {
       const updated = next ? await mesa.markAvailable(product.id) : await mesa.markSoldOut(product.id);
       setProducts(await mesa.products());
       setNotice(updated.is_available ? `${updated.name} está disponible.` : `${updated.name} está agotado.`);
+      void hapticLight();
     } catch (err) {
       setProducts((list) =>
         list.map((item) => (item.id === product.id ? { ...item, is_available: product.is_available } : item)),
       );
       setError(err instanceof ApiError ? err.message : "No se pudo cambiar el producto.");
+      void hapticError();
     } finally {
       setTogglingId(null);
     }
@@ -217,7 +253,10 @@ export default function ProductsScreen() {
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ padding: space[16], gap: space[12] }} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={{ padding: space[16], gap: space[12] }}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space[12] }}>
           <Title>Productos</Title>
           <Pressable
@@ -245,10 +284,12 @@ export default function ProductsScreen() {
           ]}
         />
 
-        {error ? <Banner tone="error" text={error} /> : null}
+        {error && !loading ? <ErrorState message={error} onRetry={() => void onRefresh()} /> : null}
         {notice ? <Toast message={notice} onDismiss={() => setNotice("")} /> : null}
 
-        {segment === "catalogo" ? (
+        {segment === "catalogo" && loading ? <SkeletonList count={6} accessibilityLabel="Cargando productos" /> : null}
+
+        {segment === "catalogo" && !loading ? (
           <>
             <Field label="Buscar" value={query} onChangeText={setQuery} placeholder="Nombre del producto" />
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space[8] }}>

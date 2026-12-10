@@ -39,6 +39,7 @@ export function Money({
   return (
     <Text
       accessibilityLabel={accessibilityLabel ?? label}
+      maxFontSizeMultiplier={size === "display" ? 1.35 : 1.6}
       style={[sizeStyle[size], typography.money, { color: toneColor[tone] }, style]}>
       {label}
     </Text>
