@@ -1,11 +1,13 @@
+import * as Haptics from "expo-haptics";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import { cashIdempotencyKey, codiIdempotencyKey } from "@/api/saleWrite";
-import type { DaySessionOut, ProductOut, SaleCreateRequest, StallOut } from "@/api/types";
+import type { DaySessionOut, PaymentIntentOut, ProductOut, SaleCreateRequest, StallOut } from "@/api/types";
 import { useSession } from "@/auth/session";
+import { isIntentPaid } from "@/features/sell/codiStatus";
 import { CartBar } from "@/features/sell/CartBar";
 import { CodiSheet } from "@/features/sell/CodiSheet";
 import { PaySheet } from "@/features/sell/PaySheet";
@@ -163,9 +165,33 @@ export default function SellScreen() {
     }
   }
 
-  async function chargeCodi() {
+  async function celebratePaid(sale: { folio: string }) {
+    try {
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch {
+      // web / dispositivos sin háptica
+    }
+    setNotice(`CoDi pagado · ${sale.folio}`);
+  }
+
+  async function resolvePaidFromIntent(checked: PaymentIntentOut) {
+    if (!isIntentPaid(checked)) return;
+    if (checked.sale_id) {
+      const sales = await mesa.sales(stallId ?? undefined);
+      const found = sales.find((item) => item.id === checked.sale_id);
+      if (found) {
+        flow.paid(found);
+        await celebratePaid(found);
+        return;
+      }
+    }
+    // Intent pagado sin venta en lista: no inventar cobro; avisar estado.
+    setNotice("CoDi marcado como pagado. Actualiza ventas si no aparece el folio.");
+  }
+
+  async function chargeCodi(draftKeyOverride?: string) {
     if (!stallId) return flow.setError("No hay puesto.");
-    const draftKey = flow.state.draftKey;
+    const draftKey = draftKeyOverride ?? flow.state.draftKey;
     if (!draftKey) return flow.setError("El carrito no tiene clave de cobro.");
     try {
       const day = await ensureSession();
@@ -177,32 +203,18 @@ export default function SellScreen() {
         client_created_at: new Date().toISOString(),
       });
       flow.openCodi(result.intent);
-      if (result.sale && (result.intent.status === "paid" || result.intent.paid_at)) {
+      if (result.sale && isIntentPaid(result.intent)) {
         flow.paid(result.sale);
+        await celebratePaid(result.sale);
       }
     } catch (err) {
       flow.setError(err instanceof ApiError ? err.message : "No se pudo crear el cobro CoDi.");
     }
   }
 
-  async function verify() {
-    if (phase.kind !== "codi") return;
-    try {
-      const checked = await mesa.verifyIntent(phase.intent.id);
-      flow.intentUpdated(checked);
-      if (checked.sale_id) {
-        const sales = await mesa.sales(stallId ?? undefined);
-        const found = sales.find((item) => item.id === checked.sale_id);
-        if (found && (checked.status === "paid" || checked.sale_status === "paid" || checked.paid_at)) {
-          flow.paid(found);
-          setNotice(`CoDi pagado · ${found.folio}`);
-          return;
-        }
-      }
-      setNotice(checked.status === "paid" || checked.paid_at ? "CoDi pagado." : `CoDi: ${checked.status}`);
-    } catch (err) {
-      flow.setError(err instanceof ApiError ? err.message : "No se pudo verificar CoDi.");
-    }
+  async function renewCodiQr() {
+    const nextKey = flow.renewDraftKey();
+    await chargeCodi(nextKey);
   }
 
   return (
@@ -259,7 +271,13 @@ export default function SellScreen() {
       {sells && flow.state.cart.length > 0 && phase.kind !== "done" ? (
         <CartBar cart={flow.state.cart} count={flow.count} total={flow.total} onBump={flow.bump}>
           {phase.kind === "codi" ? (
-            <CodiSheet intent={phase.intent} onVerify={verify} onCancel={flow.cancel} />
+            <CodiSheet
+              intent={phase.intent}
+              onIntentUpdated={flow.intentUpdated}
+              onPaid={resolvePaidFromIntent}
+              onCancel={flow.closeCodi}
+              onRenewQr={renewCodiQr}
+            />
           ) : flow.canCharge ? (
             <PaySheet
               total={flow.total}

@@ -1,35 +1,179 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Image, Text, View } from "react-native";
 
+import { ApiError, mesa } from "@/api/client";
 import type { PaymentIntentOut } from "@/api/types";
-import { ActionButton, font } from "@/ui/ui";
+import {
+  formatCountdown,
+  isIntentExpired,
+  isIntentPaid,
+  isNetworkishError,
+  msUntilExpiry,
+  normalizeCodiStatus,
+} from "@/features/sell/codiStatus";
+import { rules } from "@/logic/rules";
+import { ActionButton, Banner, font } from "@/ui/ui";
+
+const POLL_MS = 3000;
+const MAX_NETWORK_FAILS = 3;
 
 export function CodiSheet({
   intent,
-  onVerify,
+  onIntentUpdated,
+  onPaid,
   onCancel,
+  onRenewQr,
 }: {
   intent: PaymentIntentOut;
-  onVerify: () => void | Promise<void>;
+  onIntentUpdated: (intent: PaymentIntentOut) => void;
+  onPaid: (intent: PaymentIntentOut) => void | Promise<void>;
   onCancel: () => void;
+  onRenewQr: () => void | Promise<void>;
 }) {
+  const [now, setNow] = useState(() => Date.now());
+  const [networkBlocked, setNetworkBlocked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [localError, setLocalError] = useState("");
+  const failCount = useRef(0);
+  const inFlight = useRef(false);
+  const intentRef = useRef(intent);
+  const onIntentUpdatedRef = useRef(onIntentUpdated);
+  const onPaidRef = useRef(onPaid);
+
+  useEffect(() => {
+    intentRef.current = intent;
+  }, [intent]);
+
+  useEffect(() => {
+    onIntentUpdatedRef.current = onIntentUpdated;
+    onPaidRef.current = onPaid;
+  }, [onIntentUpdated, onPaid]);
+
   const qr = useMemo(() => {
     const raw = intent.qr_image_base64;
     if (!raw) return null;
     return raw.startsWith("data:") ? raw : `data:image/png;base64,${raw}`;
   }, [intent.qr_image_base64]);
 
+  const expired = isIntentExpired(intent, now);
+  const paid = isIntentPaid(intent);
+  const uiStatus = paid ? "paid" : expired ? "expired" : normalizeCodiStatus(intent.status);
+  const msLeft = msUntilExpiry(intent.expires_at, now);
+  const countdown = msLeft === null ? null : formatCountdown(msLeft);
+  const stopReason = paid || expired || uiStatus === "expired";
+
+  async function verifyOnce(): Promise<"ok" | "network" | "fatal"> {
+    if (inFlight.current) return "ok";
+    inFlight.current = true;
+    try {
+      const checked = await mesa.verifyIntent(intentRef.current.id);
+      failCount.current = 0;
+      setNetworkBlocked(false);
+      setLocalError("");
+      onIntentUpdatedRef.current(checked);
+      if (isIntentPaid(checked)) {
+        await onPaidRef.current(checked);
+      }
+      return "ok";
+    } catch (error) {
+      if (isNetworkishError(error)) {
+        failCount.current += 1;
+        if (failCount.current >= MAX_NETWORK_FAILS) {
+          setNetworkBlocked(true);
+        }
+        return "network";
+      }
+      setLocalError(error instanceof ApiError ? error.message : "No se pudo verificar CoDi.");
+      return "fatal";
+    } finally {
+      inFlight.current = false;
+    }
+  }
+
+  // Cuenta regresiva mm:ss — siempre limpia el intervalo al desmontar.
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Polling cada 3 s mientras pending; limpia en paid, expired, cancel (desmontaje) y bloqueo de red.
+  useEffect(() => {
+    if (stopReason || networkBlocked) return;
+
+    let cancelled = false;
+    const timer = setInterval(() => {
+      void (async () => {
+        if (cancelled) return;
+        const current = intentRef.current;
+        if (isIntentPaid(current) || isIntentExpired(current, Date.now())) return;
+        // Status desconocidos → pending (seguir poll). Ver comentario en codiStatus.ts.
+        const result = await verifyOnce();
+        if (cancelled) return;
+        if (result === "network" && failCount.current >= MAX_NETWORK_FAILS) {
+          // networkBlocked state corta este effect en el siguiente render.
+        }
+      })();
+    }, POLL_MS);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [intent.id, stopReason, networkBlocked]);
+
+  async function manualVerify() {
+    setBusy(true);
+    setLocalError("");
+    try {
+      await verifyOnce();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resumePolling() {
+    failCount.current = 0;
+    setNetworkBlocked(false);
+    setLocalError("");
+    setBusy(true);
+    try {
+      await verifyOnce();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <View style={{ alignItems: "center", gap: 8 }}>
       {qr ? (
-        <Image source={{ uri: qr }} style={{ width: 180, height: 180 }} accessibilityLabel="Código QR CoDi" />
+        <Image source={{ uri: qr }} style={{ width: 220, height: 220 }} accessibilityLabel="Código QR CoDi" />
       ) : (
         <Text selectable style={{ fontFamily: font.regular }}>
           {intent.qr_string}
         </Text>
       )}
-      <Text style={{ fontFamily: font.medium }}>{intent.status}</Text>
-      <ActionButton label="Ya pagué, verificar" onPress={onVerify} />
+
+      {expired || uiStatus === "expired" ? (
+        <Banner tone="error" text="El QR venció" />
+      ) : (
+        <Text style={{ fontFamily: font.medium, color: rules.ink }}>
+          {countdown ? `Esperando el pago… ${countdown}` : "Esperando el pago…"}
+        </Text>
+      )}
+
+      {networkBlocked ? <Banner tone="error" text="Sin conexión, seguimos intentando" /> : null}
+      {localError ? <Banner tone="error" text={localError} /> : null}
+
+      {expired || uiStatus === "expired" ? (
+        <ActionButton label="Generar nuevo QR" onPress={() => void onRenewQr()} />
+      ) : (
+        <ActionButton label={busy ? "Verificando…" : "Ya pagué, verificar"} onPress={() => void manualVerify()} />
+      )}
+
+      {networkBlocked ? (
+        <ActionButton tone="outline" label="Reintentar" onPress={() => void resumePolling()} />
+      ) : null}
+
       <ActionButton tone="outline" label="Cancelar" onPress={onCancel} />
     </View>
   );

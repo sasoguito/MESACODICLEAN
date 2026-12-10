@@ -39,6 +39,16 @@ export function useSaleFlow() {
     dispatch({ type: "paid", sale });
   }, []);
 
+  const closeCodi = useCallback(() => {
+    dispatch({ type: "closeCodi" });
+  }, []);
+
+  const renewDraftKey = useCallback((nextKey?: string) => {
+    const key = nextKey ?? newKey();
+    dispatch({ type: "renewDraftKey", nextKey: key });
+    return key;
+  }, []);
+
   const cancel = useCallback(() => {
     dispatch({ type: "cancel" });
   }, []);
@@ -66,6 +76,8 @@ export function useSaleFlow() {
     openCodi,
     intentUpdated,
     paid,
+    closeCodi,
+    renewDraftKey,
     cancel,
     reset,
     setError,

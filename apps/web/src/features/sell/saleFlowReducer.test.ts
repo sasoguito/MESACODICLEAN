@@ -1,6 +1,12 @@
 import { clearSalePostCache, codiIdempotencyKey, createSaleOnce, peekSalePostId } from "../../api/saleWrite.ts";
 import type { PaymentIntentOut, ProductOut, SaleCreateRequest, SaleOut } from "../../api/types.ts";
 import {
+  formatCountdown,
+  isIntentExpired,
+  isIntentPaid,
+  normalizeCodiStatus,
+} from "./codiStatus.ts";
+import {
   initialSaleFlowState,
   saleFlowReducer,
   showsChargeButtons,
@@ -144,4 +150,30 @@ assert(gets === 1, "segundo cobro solo GET");
 assert(again.id === "sale-99", "reutiliza la venta");
 
 clearSalePostCache();
+
+// --- T4: closeCodi conserva carrito; renewDraftKey regenera clave ---
+state = run([
+  { type: "addItem", product: papa, nextKey: "codi-1" },
+  { type: "openCodi", intent: intent("pending") },
+  { type: "closeCodi" },
+]);
+assert(state.phase.kind === "cart", "Cancelar CoDi vuelve a cart");
+assert(state.cart.length === 1, "Cancelar CoDi conserva productos");
+assert(state.draftKey === "codi-1", "Cancelar CoDi conserva draftKey");
+assert(showsChargeButtons(state) === true, "tras cancelar CoDi se puede cobrar de nuevo");
+
+const beforeRenew = state.draftKey;
+state = saleFlowReducer(state, { type: "renewDraftKey", nextKey: "codi-2" });
+assert(state.draftKey === "codi-2" && state.draftKey !== beforeRenew, "Generar nuevo QR usa otra draftKey");
+assert(state.cart.length === 1, "renew conserva carrito");
+
+assert(normalizeCodiStatus("pending") === "pending", "pending");
+assert(normalizeCodiStatus("paid") === "paid", "paid");
+assert(normalizeCodiStatus("expired") === "expired", "expired");
+assert(normalizeCodiStatus("weird-backend-value") === "pending", "desconocido como pending");
+assert(isIntentPaid({ status: "pending", paid_at: "2026-01-01T00:00:00Z", sale_status: null }), "paid_at cuenta");
+assert(isIntentExpired({ status: "pending", expires_at: "2020-01-01T00:00:00Z" }, Date.parse("2026-01-01T00:00:00Z")), "expires_at");
+assert(formatCountdown(65_000) === "01:05", "countdown mm:ss");
+assert(formatCountdown(-1000) === "00:00", "countdown no negativo");
+
 console.log("ok");

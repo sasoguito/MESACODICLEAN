@@ -22,6 +22,10 @@ export type SaleFlowAction =
   | { type: "openCodi"; intent: PaymentIntentOut }
   | { type: "intentUpdated"; intent: PaymentIntentOut }
   | { type: "paid"; sale: SaleOut }
+  /** Sale CoDi: vuelve a cart conservando productos (la venta en API queda pendiente). */
+  | { type: "closeCodi" }
+  /** Nuevo QR: regenera draftKey y sale de la hoja CoDi. */
+  | { type: "renewDraftKey"; nextKey: string }
   | { type: "cancel" }
   | { type: "reset" }
   | { type: "setError"; message: string };
@@ -102,6 +106,11 @@ export function saleFlowReducer(state: SaleFlowState, action: SaleFlowAction): S
       };
     case "paid":
       return cleared({ kind: "done", sale: action.sale });
+    case "closeCodi":
+      if (state.phase.kind !== "codi") return state;
+      return { ...state, phase: { kind: "cart" } };
+    case "renewDraftKey":
+      return { ...state, draftKey: action.nextKey, phase: { kind: "cart" } };
     case "cancel":
       return cleared();
     case "reset":

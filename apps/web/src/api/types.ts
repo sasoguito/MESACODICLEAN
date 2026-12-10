@@ -176,6 +176,7 @@ export type PaymentIntentOut = {
   amount_cents: number;
   qr_string: string;
   qr_image_base64: string | null;
+  expires_at?: string | null;
   sale_status?: string | null;
   paid_at?: string | null;
 };
