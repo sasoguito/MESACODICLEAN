@@ -439,14 +439,16 @@ export const mesa = {
     return api<EmployeeOut[]>("/api/v1/employees");
   },
   createEmployee(body: unknown) {
-    return api<EmployeeOut>("/api/v1/employees", "POST", body).then((created) =>
-      api<EmployeeOut>(`/api/v1/employees/${created.id}`),
-    );
+    return api<EmployeeOut>("/api/v1/employees", "POST", body).then(async (created) => {
+      const read = await api<EmployeeOut>(`/api/v1/employees/${created.id}`);
+      return { ...read, invite_url: created.invite_url ?? null };
+    });
   },
   regenerateCode(id: string) {
-    return api<EmployeeOut>(`/api/v1/employees/${id}/regenerate-code`, "POST").then(() =>
-      api<EmployeeOut>(`/api/v1/employees/${id}`),
-    );
+    return api<EmployeeOut>(`/api/v1/employees/${id}/regenerate-code`, "POST").then(async (created) => {
+      const read = await api<EmployeeOut>(`/api/v1/employees/${id}`);
+      return { ...read, invite_url: created.invite_url ?? null };
+    });
   },
   attendance() {
     return api<AttendanceListResponse>("/api/v1/attendance");

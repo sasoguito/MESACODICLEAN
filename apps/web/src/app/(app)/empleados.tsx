@@ -81,8 +81,17 @@ export default function EmployeesScreen() {
         can_log_waste_expense: canWaste,
         can_log_merchandise: canMerchandise,
       });
-      setEmployees(await mesa.employees());
-      setNotice(`${created.full_name} entra con el código ${created.code}.`);
+      const people = await mesa.employees();
+      setEmployees(
+        people.map((person) =>
+          person.id === created.id ? { ...person, invite_url: created.invite_url ?? person.invite_url } : person,
+        ),
+      );
+      setNotice(
+        created.invite_url
+          ? `${created.full_name} entra con el código ${created.code} (enlace listo para WhatsApp).`
+          : `${created.full_name} entra con el código ${created.code}.`,
+      );
       setName("");
       setNickname("");
       setPhone("");
@@ -96,7 +105,14 @@ export default function EmployeesScreen() {
     setError("");
     try {
       const updated = await mesa.regenerateCode(id);
-      setEmployees(await mesa.employees());
+      const people = await mesa.employees();
+      setEmployees(
+        people.map((person) =>
+          person.id === updated.id
+            ? { ...person, invite_url: updated.invite_url ?? person.invite_url, code: updated.code }
+            : person,
+        ),
+      );
       setNotice(`Nuevo código de ${updated.full_name}: ${updated.code}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo regenerar el código.");
@@ -105,11 +121,12 @@ export default function EmployeesScreen() {
 
   async function shareInvite(employee: EmployeeOut) {
     const digits = employee.phone.replace(/\D/g, "").slice(-10);
-    const url = waMeUrl(
-      digits,
-      `Hola ${employee.nickname}, tu código MESA es ${employee.code}. Entras directo a Vender.`,
-    );
-    await Linking.openURL(url);
+    const lines = [
+      `Hola ${employee.nickname}, tu código MESA es ${employee.code}.`,
+      employee.invite_url ? `Enlace de invitación: ${employee.invite_url}` : null,
+      "Entras directo a Vender.",
+    ].filter(Boolean);
+    await Linking.openURL(waMeUrl(digits, lines.join("\n")));
   }
 
   return (

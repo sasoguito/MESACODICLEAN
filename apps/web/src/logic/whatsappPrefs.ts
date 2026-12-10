@@ -1,5 +1,9 @@
 import { Platform } from "react-native";
 
+/**
+ * Preferencias de avisos **de este teléfono**.
+ * Hoy solo viven en almacenamiento local; el servidor no las consume.
+ */
 export type WhatsAppPrefs = {
   phone: string;
   daily_report: boolean;
@@ -7,6 +11,7 @@ export type WhatsAppPrefs = {
   codi_not_received: boolean;
   product_sold_out: boolean;
   employee_no_go: boolean;
+  /** true si el dueño abrió wa.me con la prueba (no implica “enviado”). */
   tested: boolean;
 };
 
@@ -62,3 +67,6 @@ export function waMeUrl(phone10: string, text: string) {
   const e164 = digits.length === 10 ? `52${digits}` : digits;
   return `https://wa.me/${e164}?text=${encodeURIComponent(text)}`;
 }
+
+/** Texto honesto para UI cuando `tested` es true. */
+export const WHATSAPP_TESTED_LABEL = "Abrí WhatsApp con la prueba";

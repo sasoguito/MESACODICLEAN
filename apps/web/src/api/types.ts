@@ -39,6 +39,8 @@ export type EmployeeOut = {
   is_trusted: boolean;
   code: string;
   status: string;
+  /** Solo viene en el alta (`EmployeeCreatedOut`); no en listados. */
+  invite_url?: string | null;
 };
 
 export type AuthResponse = {

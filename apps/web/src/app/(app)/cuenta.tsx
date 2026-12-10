@@ -5,7 +5,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { ApiError, mesa } from "@/api/client";
 import type { NotificationOut, PeyOnboardingStatus, WhatsAppStatusOut } from "@/api/types";
 import { useSession } from "@/auth/session";
-import { loadWhatsAppPrefs } from "@/logic/whatsappPrefs";
+import { WHATSAPP_TESTED_LABEL, loadWhatsAppPrefs } from "@/logic/whatsappPrefs";
 import { rules } from "@/logic/rules";
 import { ActionButton, Avatar, Banner, Screen, Title, font } from "@/ui/ui";
 
@@ -128,9 +128,11 @@ export default function AccountScreen() {
               onPress={() => router.push("/whatsapp" as Href)}
             />
             <Text style={{ fontFamily: font.regular, color: rules.muted }}>
-              {whatsapp?.configured || localTested
-                ? `WhatsApp ${whatsapp?.whatsapp_number_masked ?? "listo"}`
-                : "WhatsApp sin configurar"}
+              {localTested
+                ? WHATSAPP_TESTED_LABEL
+                : whatsapp?.configured
+                  ? `WhatsApp ${whatsapp.whatsapp_number_masked ?? "listo"}`
+                  : "WhatsApp sin configurar en este teléfono"}
             </Text>
             {profile.business.mode !== "colaborativo" ? (
               <ActionButton tone="outline" label="Empleados" onPress={() => router.push("/empleados")} />
