@@ -203,6 +203,7 @@ export type ReportSummaryOut = {
   expenses: { total_cents: number; count: number };
   waste: { units: number; total_cents: number };
   utility_cents: number;
+  top_products?: { product_id?: string; name?: string; product_name?: string; units?: number; total_cents?: number }[];
 };
 
 export type PeyIntegrationOut = {
