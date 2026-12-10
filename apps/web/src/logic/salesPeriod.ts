@@ -1,0 +1,86 @@
+/** Filtros de listado de ventas (zona America/Mexico_City). */
+
+export type SalesPeriod = "hoy" | "ayer" | "semana";
+
+const MX = "America/Mexico_City";
+/** México ya no observa DST; UTC−06 fijo. */
+const MX_OFFSET = "-06:00";
+
+export function mxYmd(date: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: MX,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+export function addDaysYmd(ymd: string, days: number): string {
+  const base = new Date(`${ymd}T12:00:00.000${MX_OFFSET}`);
+  base.setUTCDate(base.getUTCDate() + days);
+  return mxYmd(base);
+}
+
+export function dayBoundsIso(ymd: string): { fromIso: string; toIso: string } {
+  return {
+    fromIso: new Date(`${ymd}T00:00:00.000${MX_OFFSET}`).toISOString(),
+    toIso: new Date(`${ymd}T23:59:59.999${MX_OFFSET}`).toISOString(),
+  };
+}
+
+export function salesPeriodBounds(
+  period: SalesPeriod,
+  now: Date = new Date(),
+): { fromIso: string; toIso: string; reportPeriod: "today" | "yesterday" | "week"; label: string } {
+  const today = mxYmd(now);
+  if (period === "hoy") {
+    const bounds = dayBoundsIso(today);
+    return { ...bounds, reportPeriod: "today", label: "Hoy" };
+  }
+  if (period === "ayer") {
+    const yesterday = addDaysYmd(today, -1);
+    const bounds = dayBoundsIso(yesterday);
+    return { ...bounds, reportPeriod: "yesterday", label: "Ayer" };
+  }
+  const start = addDaysYmd(today, -6);
+  return {
+    fromIso: dayBoundsIso(start).fromIso,
+    toIso: dayBoundsIso(today).toIso,
+    reportPeriod: "week",
+    label: "Semana",
+  };
+}
+
+export function formatSaleTime(iso: string): string {
+  try {
+    return new Date(iso).toLocaleTimeString("es-MX", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZone: MX,
+    });
+  } catch {
+    return iso.slice(11, 16);
+  }
+}
+
+/** Venta CoDi aún sin confirmar / marcada por conciliar. */
+export function isPorConciliar(sale: { status: string; payment_method?: string }): boolean {
+  const status = sale.status.trim().toLowerCase();
+  if (status === "por_conciliar" || status.includes("conciliar")) return true;
+  if (status === "pending" || status === "pending_codi" || status === "awaiting_payment") {
+    const method = (sale.payment_method ?? "").toLowerCase();
+    return method.includes("codi") || method === "pending";
+  }
+  return false;
+}
+
+export function paymentMethodIcon(
+  method: string,
+): "cash-outline" | "qr-code-outline" | "card-outline" | "ellipse-outline" {
+  const value = method.trim().toLowerCase();
+  if (value.includes("cash") || value.includes("efectivo")) return "cash-outline";
+  if (value.includes("codi") || value.includes("qr")) return "qr-code-outline";
+  if (value.includes("card") || value.includes("tarjeta")) return "card-outline";
+  return "ellipse-outline";
+}

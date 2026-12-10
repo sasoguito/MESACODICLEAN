@@ -367,9 +367,17 @@ export const mesa = {
       return list.find((item) => item.id === created.id) ?? created;
     });
   },
-  sales(stallId?: string) {
-    const query = stallId ? `?stall_id=${stallId}` : "";
-    return api<SaleOut[]>(`/api/v1/sales${query}`);
+  sales(
+    stallId?: string,
+    opts?: { dateFrom?: string; dateTo?: string; limit?: number },
+  ) {
+    const params = new URLSearchParams();
+    if (stallId) params.set("stall_id", stallId);
+    if (opts?.dateFrom) params.set("date_from", opts.dateFrom);
+    if (opts?.dateTo) params.set("date_to", opts.dateTo);
+    if (opts?.limit != null) params.set("limit", String(opts.limit));
+    const query = params.toString();
+    return api<SaleOut[]>(`/api/v1/sales${query ? `?${query}` : ""}`);
   },
   createSale(body: SaleCreateRequest) {
     return createSaleOnce(body, {
@@ -429,8 +437,8 @@ export const mesa = {
       return list.find((item) => item.id === created.id) ?? created;
     });
   },
-  report() {
-    return api<ReportSummaryOut>("/api/v1/reports/summary?period=today");
+  report(period: "today" | "yesterday" | "week" | string = "today") {
+    return api<ReportSummaryOut>(`/api/v1/reports/summary?period=${encodeURIComponent(period)}`);
   },
   dailyReport(reportDate?: string) {
     return api<ReportSummaryOut>("/api/v1/reports/daily", "POST", reportDate ? { report_date: reportDate } : {});

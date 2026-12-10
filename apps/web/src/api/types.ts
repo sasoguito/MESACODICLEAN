@@ -165,6 +165,8 @@ export type CashCutOut = {
   day_session_id: string;
   stall_id: string;
   expected_cash_cents: number;
+  expected_codi_cents?: number;
+  expected_card_cents?: number;
   counted_cash_cents: number;
   difference_cents: number;
   result: string;
