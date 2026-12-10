@@ -14,23 +14,24 @@ import {
 } from "react-native";
 
 import { initialOf } from "@/logic/guide";
-import { rules } from "@/logic/rules";
+import { color, fontFamily, radius, size, space, type as typography } from "@/ui/theme";
 
-export const font = {
-  regular: "Inter_400Regular",
-  medium: "Inter_500Medium",
-  semibold: "Inter_600SemiBold",
-  bold: "Inter_700Bold",
-};
+/** @deprecated Prefer `fontFamily` from `@/ui/theme`. */
+export const font = fontFamily;
 
 export function Screen({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <View style={[styles.screen, style]}>{children}</View>;
+  return (
+    <View style={[styles.screen, style]}>
+      <View style={styles.screenInner}>{children}</View>
+    </View>
+  );
 }
 
 export function BackButton({ fallback, onPress }: { fallback?: Href; onPress?: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel="Atrás"
       onPress={() => {
         if (onPress) {
           onPress();
@@ -55,8 +56,18 @@ export function Muted({ children }: { children: string }) {
 
 export function Banner({ text, tone = "info" }: { text: string; tone?: "info" | "error" | "ok" }) {
   return (
-    <View style={[styles.banner, tone === "error" && styles.bannerError, tone === "ok" && styles.bannerOk]}>
-      <Text style={styles.bannerText}>{text}</Text>
+    <View
+      accessibilityRole="text"
+      accessibilityLabel={text}
+      style={[styles.banner, tone === "error" && styles.bannerError, tone === "ok" && styles.bannerOk]}>
+      <Text
+        style={[
+          styles.bannerText,
+          tone === "error" && { color: color.danger },
+          tone === "ok" && { color: color.ok },
+        ]}>
+        {text}
+      </Text>
     </View>
   );
 }
@@ -72,7 +83,13 @@ export function Field({
         {label}
         {optional ? " (opcional)" : ""}
       </Text>
-      <TextInput placeholderTextColor={rules.muted} style={styles.input} {...props} />
+      <TextInput
+        accessibilityLabel={label}
+        placeholderTextColor={color.muted}
+        style={styles.input}
+        maxFontSizeMultiplier={2}
+        {...props}
+      />
     </View>
   );
 }
@@ -92,6 +109,7 @@ export function ActionButton({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       disabled={disabled || busy}
       onPress={() => {
         const result = onPress();
@@ -106,21 +124,44 @@ export function ActionButton({
         (disabled || busy) && styles.disabled,
       ]}>
       {busy ? (
-        <ActivityIndicator color={tone === "outline" ? rules.ink : rules.paper} />
+        <ActivityIndicator color={tone === "outline" ? color.ink : color.bg} />
       ) : (
-        <Text style={[styles.buttonText, tone === "outline" && styles.outlineText]}>{label}</Text>
+        <Text
+          maxFontSizeMultiplier={1.4}
+          style={[styles.buttonText, tone === "outline" && styles.outlineText]}>
+          {label}
+        </Text>
       )}
     </Pressable>
   );
 }
 
-export function Avatar({ name, photoUrl, size = 72 }: { name: string; photoUrl?: string | null; size?: number }) {
+export function Avatar({
+  name,
+  photoUrl,
+  size: avatarSize = 72,
+  recyclingKey,
+}: {
+  name: string;
+  photoUrl?: string | null;
+  size?: number;
+  recyclingKey?: string;
+}) {
   if (photoUrl) {
-    return <Image source={{ uri: photoUrl }} style={{ width: size, height: size, borderRadius: size / 2 }} />;
+    return (
+      <Image
+        source={{ uri: photoUrl }}
+        style={{ width: avatarSize, height: avatarSize, borderRadius: avatarSize / 2 }}
+        cachePolicy="memory-disk"
+        recyclingKey={recyclingKey ?? photoUrl}
+        contentFit="cover"
+        accessibilityLabel={`Foto de ${name}`}
+      />
+    );
   }
   return (
-    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}>
-      <Text style={[styles.avatarText, { fontSize: size * 0.38 }]}>{initialOf(name)}</Text>
+    <View style={[styles.avatar, { width: avatarSize, height: avatarSize, borderRadius: avatarSize / 2 }]}>
+      <Text style={[styles.avatarText, { fontSize: avatarSize * 0.38 }]}>{initialOf(name)}</Text>
     </View>
   );
 }
@@ -142,6 +183,7 @@ export function Segments<T extends string>({
           <Pressable
             key={option.id}
             accessibilityRole="button"
+            accessibilityLabel={option.label}
             onPress={() => onChange(option.id)}
             style={[styles.segment, selected && styles.segmentOn]}>
             <Text style={[styles.segmentText, selected && styles.segmentTextOn]}>{option.label}</Text>
@@ -157,54 +199,75 @@ export function Card({ children }: { children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: rules.canvas },
-  title: { fontFamily: font.bold, fontSize: 28, color: rules.ink },
-  muted: { fontFamily: font.regular, fontSize: 14, color: rules.muted },
-  back: { minHeight: 44, justifyContent: "center" },
-  backText: { fontFamily: font.semibold, fontSize: 16, color: rules.ink },
-  banner: { backgroundColor: rules.paper, borderRadius: rules.radius, padding: 12, borderWidth: 1, borderColor: rules.line },
-  bannerError: { backgroundColor: "#FEF3F2", borderColor: "#FECDCA" },
-  bannerOk: { backgroundColor: "#ECFDF3", borderColor: "#ABEFC6" },
-  bannerText: { fontFamily: font.medium, color: rules.ink, fontSize: 14 },
-  field: { gap: 6 },
-  label: { fontFamily: font.medium, fontSize: 13, color: rules.muted },
-  input: {
-    height: 52,
-    borderRadius: rules.radius,
+  screen: { flex: 1, backgroundColor: color.bg },
+  /** Contenedor centrado: web 480 px; teléfono estrecho (360) usa todo el ancho. */
+  screenInner: { flex: 1, width: "100%", maxWidth: 480, alignSelf: "center" },
+  title: { ...typography.title },
+  muted: { ...typography.label, color: color.muted },
+  back: { minHeight: 44, justifyContent: "center", paddingVertical: space[4] },
+  backText: { ...typography.body, fontFamily: fontFamily.semibold },
+  banner: {
+    backgroundColor: color.surface,
+    borderRadius: radius.card,
+    padding: space[12],
     borderWidth: 1,
-    borderColor: rules.line,
-    backgroundColor: rules.paper,
-    paddingHorizontal: 14,
-    fontFamily: font.regular,
+    borderColor: color.line,
+  },
+  bannerError: { backgroundColor: color.dangerSoft, borderColor: color.dangerSoft },
+  bannerOk: { backgroundColor: color.okSoft, borderColor: color.okSoft },
+  bannerText: { ...typography.label },
+  field: { gap: space[8] },
+  label: { ...typography.caption },
+  input: {
+    height: size.controlHeight,
+    borderRadius: radius.control,
+    borderWidth: 1,
+    borderColor: color.line,
+    backgroundColor: color.bg,
+    paddingHorizontal: space[12],
+    fontFamily: fontFamily.regular,
     fontSize: 16,
-    color: rules.ink,
+    color: color.ink,
   },
   button: {
-    height: rules.cobrarHeight,
-    borderRadius: rules.radius,
+    height: size.cobrarHeight,
+    borderRadius: radius.control,
     alignItems: "center",
     justifyContent: "center",
     width: "100%",
   },
-  black: { backgroundColor: rules.ink },
-  codi: { backgroundColor: rules.codiColor, height: rules.codiHeight },
-  outline: { backgroundColor: rules.paper, borderWidth: 1, borderColor: rules.ink },
+  black: { backgroundColor: color.ink },
+  codi: { backgroundColor: color.codi, height: size.codiHeight },
+  outline: { backgroundColor: color.bg, borderWidth: 1, borderColor: color.ink },
   disabled: { opacity: 0.55 },
-  buttonText: { color: rules.paper, fontFamily: font.semibold, fontSize: 17 },
-  outlineText: { color: rules.ink },
-  avatar: { backgroundColor: rules.soft, alignItems: "center", justifyContent: "center" },
-  avatarText: { fontFamily: font.semibold, color: rules.ink },
-  segments: { flexDirection: "row", backgroundColor: rules.soft, borderRadius: rules.radius, padding: 4, gap: 4 },
-  segment: { flex: 1, minHeight: 36, borderRadius: 10, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
-  segmentOn: { backgroundColor: rules.paper },
-  segmentText: { fontFamily: font.medium, fontSize: 12, color: rules.muted, textAlign: "center" },
-  segmentTextOn: { fontFamily: font.semibold, color: rules.ink },
+  buttonText: { color: color.bg, fontFamily: fontFamily.semibold, fontSize: 17 },
+  outlineText: { color: color.ink },
+  avatar: { backgroundColor: color.surface, alignItems: "center", justifyContent: "center" },
+  avatarText: { fontFamily: fontFamily.semibold, color: color.ink },
+  segments: {
+    flexDirection: "row",
+    backgroundColor: color.surface,
+    borderRadius: radius.control,
+    padding: space[4],
+    gap: space[4],
+  },
+  segment: {
+    flex: 1,
+    minHeight: 36,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: space[4],
+  },
+  segmentOn: { backgroundColor: color.bg },
+  segmentText: { ...typography.caption, textAlign: "center" },
+  segmentTextOn: { fontFamily: fontFamily.semibold, color: color.ink },
   card: {
-    backgroundColor: rules.paper,
-    borderRadius: rules.radius,
+    backgroundColor: color.bg,
+    borderRadius: radius.card,
     borderWidth: 1,
-    borderColor: rules.line,
-    padding: 14,
-    gap: 6,
+    borderColor: color.line,
+    padding: space[12],
+    gap: space[8],
   },
 });

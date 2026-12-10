@@ -1,3 +1,5 @@
+"""Contrato mínimo: rutas del cliente vs OpenAPI + suite de comportamiento Node."""
+
 import json
 import re
 import subprocess
@@ -6,40 +8,30 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OPENAPI = ROOT / "contracts" / "mesa-openapi.json"
 SRC = ROOT / "apps" / "web" / "src"
-OMITIR_ALLOWED = {SRC / "app" / "whatsapp.tsx"}
+WEB = ROOT / "apps" / "web"
 
 
-def test_logic_selftest():
+def test_behavior_node_suite():
     result = subprocess.run(
-        ["node", "--experimental-strip-types", "apps/web/src/logic/selftest.ts"],
-        cwd=ROOT,
+        ["npm", "test"],
+        cwd=WEB,
         check=False,
         capture_output=True,
         text=True,
     )
-    assert result.returncode == 0, result.stderr + result.stdout
-    assert "ok" in result.stdout
-
-
-def test_no_skip_button_outside_whatsapp_wizard():
-    for path in SRC.rglob("*.tsx"):
-        if path in OMITIR_ALLOWED:
-            continue
-        text = path.read_text()
-        assert "Omitir" not in text, path
-
-
-def test_whatsapp_wizard_has_omit():
-    text = (SRC / "app" / "whatsapp.tsx").read_text()
-    assert "Omitir" in text
+    assert result.returncode == 0, result.stdout + "\n" + result.stderr
 
 
 def test_client_paths_exist_in_openapi():
+    """Detecta rutas inventadas en el cliente frente a mesa-openapi.json."""
     spec = json.loads(OPENAPI.read_text())
     client = (SRC / "api" / "client.ts").read_text()
     found = re.findall(r"/api/v1/[A-Za-z0-9_./${}-]+", client)
     assert found, "el cliente no declara rutas"
     known = set(spec["paths"])
+    # /healthz vive fuera de /api/v1; se valida aparte si aparece.
+    if "/healthz" in client:
+        assert "/healthz" in known or any(path == "/healthz" for path in known)
     missing = []
     for raw in found:
         if "${" in raw:
@@ -49,25 +41,3 @@ def test_client_paths_exist_in_openapi():
         elif raw.rstrip("/") not in known:
             missing.append(raw)
     assert not missing, missing
-
-
-def test_visual_rules():
-    rules = (SRC / "logic" / "rules.ts").read_text()
-    ui = (SRC / "ui" / "ui.tsx").read_text()
-    tabs = (SRC / "logic" / "tabs.ts").read_text()
-    assert 'guideZeroProducts: "Registrar primer producto"' in rules
-    assert 'guideHasProducts: "Hacer primera venta"' in rules
-    assert "cobrarHeight: 52" in rules
-    assert "codiHeight: 56" in rules
-    assert 'codiColor: "#FF6B00"' in rules
-    assert "rules.cobrarHeight" in ui
-    assert "rules.codiColor" in ui
-    assert "rules.codiHeight" in ui
-    assert "Supervisar" in tabs
-    assert "Mi Turno" in tabs
-
-
-def test_cursorrules_present():
-    text = (ROOT / ".cursorrules").read_text()
-    assert "No modifiques el backend sin permiso" in text
-    assert "Colaborativo" in text

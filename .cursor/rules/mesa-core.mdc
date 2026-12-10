@@ -1,0 +1,20 @@
+---
+description: Reglas fijas de MESA (roles, pestañas, alcance). Siempre activas.
+alwaysApply: true
+---
+# MESA — reglas fijas
+
+- Este repo es SOLO la UI (`apps/web`, Expo Router). No modifiques el backend ni inventes rutas: contrasta con `contracts/mesa-openapi.json`.
+- API productiva: `https://mesa-api-z7ww.onrender.com` (variable `EXPO_PUBLIC_API_URL`).
+- Un solo agente y una sola rama activa por tarea. Un commit por tarea del plan (`docs/CURSOR_PLAN.md`).
+- Roles y pestañas fijas (no cambiar nombres ni orden):
+  - Dueño Solo: Inicio, Vender, Productos, Ventas, Cuenta
+  - Dueño Colaborativo: Supervisar, Productos, Ventas, Empleados, Cuenta (sin Vender)
+  - Empleado: Vender, Fiados, Inventario, Mi Turno
+- El dueño en Colaborativo NO vende. El empleado entra con código y cae en Vender.
+- MESA no toca el dinero: CoDi va a la cuenta Pey del dueño.
+- WhatsApp: solo wa.me + buzón in-app. No pidas tokens de Meta al usuario.
+- Cada POST relevante se confirma con un GET (patrón `postThenGet`).
+- Nunca muestres a la persona códigos técnicos (403, ERROR_*, invite_url, "Opción A"). Texto en español claro, tuteo, frases cortas.
+- Antes de dar una tarea por terminada corre `/verify` (tsc + lint + selftest + pytest).
+- No agregues dependencias sin decirlo en el commit. No subas `.env`, `.db`, cachés ni claves.

@@ -1,0 +1,15 @@
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+- assertVisible: "MESA"
+- tapOn: "Correo"
+- eraseText
+- inputText: ${MESA_EMAIL}
+- tapOn: "Contraseña"
+- eraseText
+- inputText: ${MESA_PASSWORD}
+- tapOn: "Entrar"
+- extendedWaitUntil:
+    visible: "Cuenta"
+    timeout: 30000

@@ -1,0 +1,24 @@
+# Cobro CoDi: llega hasta la hoja con el QR (no espera el pago bancario).
+appId: ${APP_ID}
+tags:
+  - mesa
+  - codi
+---
+- runFlow:
+    file: common/login_owner.yaml
+- runFlow:
+    file: common/seed_and_solo.yaml
+- tapOn: "Vender"
+- extendedWaitUntil:
+    visible: "Vender"
+    timeout: 15000
+- runFlow:
+    file: common/open_day_if_needed.yaml
+- runFlow:
+    file: common/add_demo_cart.yaml
+- tapOn: "Cobrar con CoDi"
+- extendedWaitUntil:
+    visible: "Código QR CoDi"
+    timeout: 45000
+- assertVisible: "Código QR CoDi"
+- assertVisible: "$315.00"

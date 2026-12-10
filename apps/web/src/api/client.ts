@@ -25,6 +25,17 @@ import type {
   StockLevelOut,
   WhatsAppStatusOut,
 } from "@/api/types";
+import { messageFromDetail } from "@/api/errorCopy";
+import {
+  GET_RETRY_DELAY_MS,
+  WARMUP_BANNER_AFTER_MS,
+  isAbortError,
+  isAuthPath,
+  isIdempotentGet,
+  isRetriableTransportError,
+  timeoutMsFor,
+} from "@/api/networkPolicy";
+import { createSaleOnce } from "@/api/saleWrite";
 
 const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? "https://mesa-api-z7ww.onrender.com";
 
@@ -39,15 +50,56 @@ export class ApiError extends Error {
   }
 }
 
-const COPY: Record<string, string> = {
-  ERROR_DUENO_NO_VENDE: "En modo Colaborativo el dueño supervisa y no vende.",
-  EMPLEADO_SIN_PUESTO: "Este empleado no tiene puesto asignado.",
-  SOLO_PUESTO_ASIGNADO: "Solo puedes operar en tu puesto.",
-};
+export { translateApiDetail } from "@/api/errorCopy";
 
 let accessToken: string | null = null;
 let refreshToken: string | null = null;
-let refreshPromise: Promise<boolean> | null = null;
+let refreshPromise: Promise<"ok" | "unauthorized" | "transient"> | null = null;
+let authFailureHandler: (() => void) | null = null;
+let apiSuccessListener: (() => void) | null = null;
+/** Mientras sea true, la primera llamada a `/auth/*` usa timeout de 60 s. */
+let authFirstCallPending = true;
+let wakingServer = false;
+const wakingListeners = new Set<(waking: boolean) => void>();
+
+function sleep(ms: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms));
+}
+
+function setWakingServer(next: boolean) {
+  if (wakingServer === next) return;
+  wakingServer = next;
+  wakingListeners.forEach((listener) => listener(next));
+}
+
+export function subscribeServerWake(listener: (waking: boolean) => void): () => void {
+  wakingListeners.add(listener);
+  listener(wakingServer);
+  return () => {
+    wakingListeners.delete(listener);
+  };
+}
+
+export function isServerWaking(): boolean {
+  return wakingServer;
+}
+
+/** Tras un GET/POST exitoso (p. ej. para vaciar la cola offline). No se dispara en /sales/sync. */
+export function setApiSuccessListener(listener: (() => void) | null) {
+  apiSuccessListener = listener;
+}
+
+function notifyApiSuccess(path: string) {
+  if (!apiSuccessListener) return;
+  if (path.includes("/sales/sync") || path.includes("/healthz")) return;
+  queueMicrotask(() => {
+    try {
+      apiSuccessListener?.();
+    } catch {
+      // listeners no deben tumbar el request
+    }
+  });
+}
 
 export function setTokens(access: string | null, refresh: string | null) {
   accessToken = access;
@@ -58,45 +110,91 @@ export function getRefreshToken() {
   return refreshToken;
 }
 
-function messageFromDetail(detail: unknown, status: number): { code: string; message: string } {
-  if (typeof detail === "string") {
-    return { code: detail, message: COPY[detail] ?? detail };
-  }
-  if (Array.isArray(detail)) {
-    const text = detail
-      .map((item) => (item && typeof item === "object" && "msg" in item ? String(item.msg) : ""))
-      .filter(Boolean)
-      .join(" ");
-    return { code: "VALIDATION", message: text || "Revisa los datos." };
-  }
-  return { code: `HTTP_${status}`, message: "No se pudo completar la acción." };
+/** Si el refresh confirma 401, la sesión local debe cerrarse. */
+export function setAuthFailureHandler(handler: (() => void) | null) {
+  authFailureHandler = handler;
 }
 
-async function raw<T>(path: string, method: string, body?: unknown, auth = true): Promise<T> {
+async function rawOnce<T>(path: string, method: string, body?: unknown, auth = true): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
+
+  const useAuthBudget = authFirstCallPending && isAuthPath(path);
+  const timeoutMs = timeoutMsFor(path, authFirstCallPending);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
   let response: Response;
   try {
     response = await fetch(`${BASE_URL}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
     });
-  } catch {
+  } catch (error) {
+    if (isAbortError(error) || controller.signal.aborted) {
+      throw new ApiError(0, "TIMEOUT", "La petición tardó demasiado. Intenta de nuevo.");
+    }
     throw new ApiError(0, "RED", "Sin conexión con MESA.");
+  } finally {
+    clearTimeout(timer);
+    if (useAuthBudget) authFirstCallPending = false;
   }
-  if (response.status === 204) return undefined as T;
+
+  if (response.status === 204) {
+    notifyApiSuccess(path);
+    return undefined as T;
+  }
   const payload = (await response.json().catch(() => null)) as { detail?: unknown } | null;
   if (!response.ok) {
     const parsed = messageFromDetail(payload?.detail, response.status);
     throw new ApiError(response.status, parsed.code, parsed.message);
   }
+  notifyApiSuccess(path);
   return payload as T;
 }
 
-async function refreshSession(): Promise<boolean> {
-  if (!refreshToken) return false;
+async function raw<T>(path: string, method: string, body?: unknown, auth = true): Promise<T> {
+  try {
+    return await rawOnce<T>(path, method, body, auth);
+  } catch (error) {
+    // Un solo reintento automático: solo GET idempotentes; nunca POST/PUT/PATCH/DELETE.
+    if (
+      isIdempotentGet(method) &&
+      error instanceof ApiError &&
+      isRetriableTransportError(error)
+    ) {
+      await sleep(GET_RETRY_DELAY_MS);
+      return rawOnce<T>(path, method, body, auth);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Despierta el servidor (Render free) sin bloquear la UI.
+ * Si `/healthz` tarda más de 4 s, notifica a `subscribeServerWake` para mostrar el banner.
+ */
+export async function warmUp(): Promise<void> {
+  let bannerVisible = false;
+  const bannerTimer = setTimeout(() => {
+    bannerVisible = true;
+    setWakingServer(true);
+  }, WARMUP_BANNER_AFTER_MS);
+  try {
+    await rawOnce<{ status?: string } | Record<string, string>>("/healthz", "GET", undefined, false);
+  } catch {
+    // El arranque no debe fallar por el warm-up; las pantallas harán sus propios requests.
+  } finally {
+    clearTimeout(bannerTimer);
+    if (bannerVisible) setWakingServer(false);
+  }
+}
+
+async function refreshSession(): Promise<"ok" | "unauthorized" | "transient"> {
+  if (!refreshToken) return "unauthorized";
   if (!refreshPromise) {
     refreshPromise = (async () => {
       try {
@@ -108,11 +206,14 @@ async function refreshSession(): Promise<boolean> {
         );
         accessToken = pair.access_token;
         refreshToken = pair.refresh_token;
-        return true;
-      } catch {
-        accessToken = null;
-        refreshToken = null;
-        return false;
+        return "ok";
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          accessToken = null;
+          refreshToken = null;
+          return "unauthorized";
+        }
+        return "transient";
       } finally {
         refreshPromise = null;
       }
@@ -126,12 +227,19 @@ export async function api<T>(path: string, method = "GET", body?: unknown, auth 
     return await raw<T>(path, method, body, auth);
   } catch (error) {
     if (error instanceof ApiError && error.status === 401 && auth) {
-      const ok = await refreshSession();
-      if (ok) return raw<T>(path, method, body, auth);
+      const result = await refreshSession();
+      if (result === "ok") return raw<T>(path, method, body, auth);
+      if (result === "unauthorized") {
+        authFailureHandler?.();
+        throw error;
+      }
+      throw new ApiError(0, "RED", "Sin conexión con MESA.");
     }
     throw error;
   }
 }
+
+export { GET_RETRY_DELAY_MS, DEFAULT_TIMEOUT_MS, AUTH_FIRST_TIMEOUT_MS } from "@/api/networkPolicy";
 
 async function postThenGet<T extends { id: string }>(path: string, body: unknown): Promise<T> {
   const created = await api<T>(path, "POST", body);
@@ -139,6 +247,9 @@ async function postThenGet<T extends { id: string }>(path: string, body: unknown
 }
 
 export const mesa = {
+  healthz() {
+    return api<Record<string, string>>("/healthz", "GET", undefined, false);
+  },
   register(body: unknown) {
     return api<AuthResponse>("/api/v1/auth/register-owner", "POST", body, false);
   },
@@ -239,12 +350,23 @@ export const mesa = {
       return list.find((item) => item.id === created.id) ?? created;
     });
   },
-  sales(stallId?: string) {
-    const query = stallId ? `?stall_id=${stallId}` : "";
-    return api<SaleOut[]>(`/api/v1/sales${query}`);
+  sales(
+    stallId?: string,
+    opts?: { dateFrom?: string; dateTo?: string; limit?: number },
+  ) {
+    const params = new URLSearchParams();
+    if (stallId) params.set("stall_id", stallId);
+    if (opts?.dateFrom) params.set("date_from", opts.dateFrom);
+    if (opts?.dateTo) params.set("date_to", opts.dateTo);
+    if (opts?.limit != null) params.set("limit", String(opts.limit));
+    const query = params.toString();
+    return api<SaleOut[]>(`/api/v1/sales${query ? `?${query}` : ""}`);
   },
   createSale(body: SaleCreateRequest) {
-    return postThenGet<SaleOut>("/api/v1/sales", body);
+    return createSaleOnce(body, {
+      post: (payload) => api<SaleOut>("/api/v1/sales", "POST", payload),
+      get: (id) => api<SaleOut>(`/api/v1/sales/${id}`),
+    });
   },
   syncSales(sales: SaleCreateRequest[]) {
     return api<SaleSyncResponse>("/api/v1/sales/sync", "POST", { sales });
@@ -298,8 +420,8 @@ export const mesa = {
       return list.find((item) => item.id === created.id) ?? created;
     });
   },
-  report() {
-    return api<ReportSummaryOut>("/api/v1/reports/summary?period=today");
+  report(period: "today" | "yesterday" | "week" | string = "today") {
+    return api<ReportSummaryOut>(`/api/v1/reports/summary?period=${encodeURIComponent(period)}`);
   },
   dailyReport(reportDate?: string) {
     return api<ReportSummaryOut>("/api/v1/reports/daily", "POST", reportDate ? { report_date: reportDate } : {});
@@ -308,14 +430,16 @@ export const mesa = {
     return api<EmployeeOut[]>("/api/v1/employees");
   },
   createEmployee(body: unknown) {
-    return api<EmployeeOut>("/api/v1/employees", "POST", body).then((created) =>
-      api<EmployeeOut>(`/api/v1/employees/${created.id}`),
-    );
+    return api<EmployeeOut>("/api/v1/employees", "POST", body).then(async (created) => {
+      const read = await api<EmployeeOut>(`/api/v1/employees/${created.id}`);
+      return { ...read, invite_url: created.invite_url ?? null };
+    });
   },
   regenerateCode(id: string) {
-    return api<EmployeeOut>(`/api/v1/employees/${id}/regenerate-code`, "POST").then(() =>
-      api<EmployeeOut>(`/api/v1/employees/${id}`),
-    );
+    return api<EmployeeOut>(`/api/v1/employees/${id}/regenerate-code`, "POST").then(async (created) => {
+      const read = await api<EmployeeOut>(`/api/v1/employees/${id}`);
+      return { ...read, invite_url: created.invite_url ?? null };
+    });
   },
   attendance() {
     return api<AttendanceListResponse>("/api/v1/attendance");

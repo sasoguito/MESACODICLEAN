@@ -1,20 +1,45 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
-import { Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { useCallback, useMemo, useState } from "react";
+import { Linking, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
-import { WASTE_REASONS, type CashCutOut, type CreditOut, type ExpenseOut, type ProductOut, type SaleOut, type StallOut } from "@/api/types";
+import {
+  WASTE_REASONS,
+  type CashCutOut,
+  type CreditOut,
+  type ExpenseOut,
+  type ProductOut,
+  type ReportSummaryOut,
+  type SaleOut,
+  type StallOut,
+} from "@/api/types";
 import { useSession } from "@/auth/session";
+import { hapticError, hapticSuccess } from "@/logic/haptics";
 import { formatCents, isDayOpen, pesosToCents } from "@/logic/money";
-import { rules } from "@/logic/rules";
+import {
+  formatSaleTime,
+  isPorConciliar,
+  paymentMethodIcon,
+  salesPeriodBounds,
+  type SalesPeriod,
+} from "@/logic/salesPeriod";
 import { loadWhatsAppPrefs, waMeUrl } from "@/logic/whatsappPrefs";
-import { ActionButton, Banner, Field, Screen, Segments, Title, font } from "@/ui/ui";
+import { EmptyState } from "@/ui/EmptyState";
+import { ErrorState } from "@/ui/ErrorState";
+import { Money } from "@/ui/Money";
+import { Pill } from "@/ui/Pill";
+import { SkeletonList } from "@/ui/SkeletonList";
+import { Toast } from "@/ui/Toast";
+import { ActionButton, Banner, Card, Field, Screen, Segments, Title } from "@/ui/ui";
+import { color, fontFamily, radius, space, type as typography } from "@/ui/theme";
 
 type Segment = "ventas" | "fiados" | "merma" | "corte" | "reportes" | "gastos";
 
 export default function SalesScreen() {
   const { profile } = useSession();
   const [segment, setSegment] = useState<Segment>("ventas");
+  const [period, setPeriod] = useState<SalesPeriod>("hoy");
   const [stalls, setStalls] = useState<StallOut[]>([]);
   const [stallId, setStallId] = useState<string | null>(null);
   const [products, setProducts] = useState<ProductOut[]>([]);
@@ -22,11 +47,13 @@ export default function SalesScreen() {
   const [credits, setCredits] = useState<CreditOut[]>([]);
   const [expenses, setExpenses] = useState<ExpenseOut[]>([]);
   const [cuts, setCuts] = useState<CashCutOut[]>([]);
+  const [summary, setSummary] = useState<ReportSummaryOut | null>(null);
+  const [cutSummary, setCutSummary] = useState<ReportSummaryOut | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [customer, setCustomer] = useState("");
   const [amount, setAmount] = useState("");
-  const [due, setDue] = useState(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
+  const [due, setDue] = useState("");
   const [productId, setProductId] = useState<string | null>(null);
   const [wasteQty, setWasteQty] = useState("1");
   const [reason, setReason] = useState<(typeof WASTE_REASONS)[number]["id"]>("roto");
@@ -34,34 +61,80 @@ export default function SalesScreen() {
   const [concept, setConcept] = useState("");
   const [expenseAmount, setExpenseAmount] = useState("");
   const [reportText, setReportText] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const bounds = useMemo(() => salesPeriodBounds(period), [period]);
+
+  const fetchLists = useCallback(async () => {
+    setDue((current) => current || new Date(Date.now() + 86400000).toISOString().slice(0, 10));
+    const range = salesPeriodBounds(period);
+    const [stallList, productList, saleList, creditList, expenseList, cutList, periodSummary, todaySummary] =
+      await Promise.all([
+        mesa.stalls(),
+        mesa.products(),
+        mesa.sales(undefined, { dateFrom: range.fromIso, dateTo: range.toIso, limit: 200 }),
+        mesa.credits(),
+        mesa.expenses(),
+        mesa.cashCuts(),
+        mesa.report(range.reportPeriod).catch(() => mesa.report("today")),
+        mesa.report("today"),
+      ]);
+    const active = stallList.filter((stall) => stall.is_active);
+    setStalls(active);
+    setStallId((current) => current ?? profile?.employee?.default_stall_id ?? active[0]?.id ?? null);
+    setProducts(productList);
+    setProductId((current) => current ?? productList[0]?.id ?? null);
+    setSales(saleList);
+    setCredits(creditList);
+    setExpenses(expenseList);
+    setCuts(cutList);
+    setSummary(periodSummary);
+    setCutSummary(todaySummary);
+    setReportText(
+      `${formatCents(periodSummary.sales.total_cents)} en ${periodSummary.sales.sales_count} ventas. Gastos ${formatCents(periodSummary.expenses.total_cents)}. Merma ${periodSummary.waste.units} pzas. Utilidad ${formatCents(periodSummary.utility_cents)}.`,
+    );
+  }, [period, profile?.employee?.default_stall_id]);
 
   const load = useCallback(() => {
     let alive = true;
-    Promise.all([mesa.stalls(), mesa.products(), mesa.sales(), mesa.credits(), mesa.expenses(), mesa.cashCuts(), mesa.report()])
-      .then(([stallList, productList, saleList, creditList, expenseList, cutList, summary]) => {
-        if (!alive) return;
-        const active = stallList.filter((stall) => stall.is_active);
-        setStalls(active);
-        setStallId((current) => current ?? profile?.employee?.default_stall_id ?? active[0]?.id ?? null);
-        setProducts(productList);
-        setProductId((current) => current ?? productList[0]?.id ?? null);
-        setSales(saleList);
-        setCredits(creditList);
-        setExpenses(expenseList);
-        setCuts(cutList);
-        setReportText(
-          `${formatCents(summary.sales.total_cents)} en ${summary.sales.sales_count} ventas. Gastos ${formatCents(summary.expenses.total_cents)}. Merma ${summary.waste.units} pzas. Utilidad ${formatCents(summary.utility_cents)}.`,
-        );
-      })
+    setError("");
+    void fetchLists()
       .catch((err: unknown) => {
-        if (alive) setError(err instanceof ApiError ? err.message : "No se pudieron cargar las ventas.");
+        if (!alive) return;
+        setError(err instanceof ApiError ? err.message : "No se pudieron cargar las ventas.");
+        void hapticError();
+      })
+      .finally(() => {
+        if (!alive) return;
+        setLoading(false);
+        setRefreshing(false);
       });
     return () => {
       alive = false;
     };
-  }, [profile?.employee?.default_stall_id]);
+  }, [fetchLists]);
 
   useFocusEffect(load);
+
+  async function onRefresh() {
+    setRefreshing(true);
+    setError("");
+    try {
+      await fetchLists();
+    } catch (err: unknown) {
+      setError(err instanceof ApiError ? err.message : "No se pudieron cargar las ventas.");
+      void hapticError();
+    } finally {
+      setRefreshing(false);
+      setLoading(false);
+    }
+  }
+
+  const countedCents = pesosToCents(counted);
+  const expectedCash = cutSummary?.sales.cash_cents ?? 0;
+  const expectedCodi = cutSummary?.sales.codi_cents ?? 0;
+  const differenceCents = countedCents === null ? null : countedCents - expectedCash;
 
   async function createCredit() {
     const cents = pesosToCents(amount);
@@ -109,7 +182,7 @@ export default function SalesScreen() {
     }
   }
 
-  async function closeCut() {
+  async function closeDay() {
     if (!stallId) return setError("No hay puesto.");
     const cents = pesosToCents(counted);
     if (cents === null) return setError("Escribe el efectivo contado.");
@@ -120,9 +193,13 @@ export default function SalesScreen() {
       if (!open) return setError("Abre el día en Vender antes del corte.");
       const cut = await mesa.createCashCut({ day_session_id: open.id, counted_cash_cents: cents });
       setCuts(await mesa.cashCuts(stallId));
-      setNotice(`Corte ${cut.result}. Diferencia ${formatCents(cut.difference_cents)}.`);
+      setCutSummary(await mesa.report("today"));
+      setCounted("");
+      setNotice(`Día cerrado · ${cut.result}. Diferencia ${formatCents(cut.difference_cents)}.`);
+      void hapticSuccess();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudo cerrar el corte.");
+      setError(err instanceof ApiError ? err.message : "No se pudo cerrar el día.");
+      void hapticError();
     }
   }
 
@@ -151,8 +228,8 @@ export default function SalesScreen() {
   async function shareReport() {
     setError("");
     try {
-      const summary = await mesa.dailyReport();
-      const text = `Corte MESA\n${formatCents(summary.sales.total_cents)} en ${summary.sales.sales_count} ventas\nEfectivo ${formatCents(summary.sales.cash_cents)} · CoDi ${formatCents(summary.sales.codi_cents)}\nGastos ${formatCents(summary.expenses.total_cents)} · Merma ${summary.waste.units} pzas\nUtilidad ${formatCents(summary.utility_cents)}`;
+      const daily = await mesa.dailyReport();
+      const text = `Corte MESA\n${formatCents(daily.sales.total_cents)} en ${daily.sales.sales_count} ventas\nEfectivo ${formatCents(daily.sales.cash_cents)} · CoDi ${formatCents(daily.sales.codi_cents)}\nGastos ${formatCents(daily.expenses.total_cents)} · Merma ${daily.waste.units} pzas\nUtilidad ${formatCents(daily.utility_cents)}`;
       setReportText(text.replace(/\n/g, " · "));
       const prefs = await loadWhatsAppPrefs();
       const digits = prefs.phone.replace(/\D/g, "").slice(-10);
@@ -168,7 +245,10 @@ export default function SalesScreen() {
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={{ padding: space[16], gap: space[12] }}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}>
         <Title>Ventas</Title>
         <Segments
           value={segment}
@@ -182,78 +262,262 @@ export default function SalesScreen() {
             { id: "gastos", label: "Gastos" },
           ]}
         />
-        {error ? <Banner tone="error" text={error} /> : null}
-        {notice ? <Banner tone="ok" text={notice} /> : null}
-        {segment === "ventas"
-          ? sales.map((sale) => (
-              <View key={sale.id} style={{ backgroundColor: rules.paper, borderRadius: rules.radius, padding: 14, flexDirection: "row", justifyContent: "space-between" }}>
-                <View>
-                  <Text style={{ fontFamily: font.semibold, color: rules.ink }}>{sale.folio}</Text>
-                  <Text style={{ fontFamily: font.regular, color: rules.muted }}>{sale.payment_method} · {sale.items.length} artículos</Text>
-                </View>
-                <Text style={{ fontFamily: font.semibold, color: rules.ink }}>{formatCents(sale.total_cents)}</Text>
-              </View>
-            ))
-          : null}
-        {segment === "ventas" && sales.length === 0 ? <Banner text="Todavía no hay ventas." /> : null}
+        {error && !loading ? <ErrorState message={error} onRetry={() => void onRefresh()} /> : null}
+        {notice ? <Toast message={notice} onDismiss={() => setNotice("")} /> : null}
+
+        {segment === "ventas" && loading ? <SkeletonList count={6} accessibilityLabel="Cargando ventas" /> : null}
+
+        {segment === "ventas" && !loading ? (
+          <View style={{ gap: space[12] }}>
+            <View style={{ flexDirection: "row", gap: space[8] }}>
+              {(
+                [
+                  { id: "hoy", label: "Hoy" },
+                  { id: "ayer", label: "Ayer" },
+                  { id: "semana", label: "Semana" },
+                ] as const
+              ).map((item) => {
+                const selected = period === item.id;
+                return (
+                  <Pressable
+                    key={item.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Filtro ${item.label}`}
+                    onPress={() => setPeriod(item.id)}
+                    style={{
+                      flex: 1,
+                      minHeight: 40,
+                      borderRadius: radius.pill,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: selected ? color.ink : color.surface,
+                    }}>
+                    <Text
+                      style={{
+                        fontFamily: fontFamily.semibold,
+                        color: selected ? color.bg : color.ink,
+                      }}>
+                      {item.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {summary ? (
+              <Text style={[typography.caption, { color: color.muted }]}>
+                {bounds.label}: {summary.sales.sales_count} ventas · {formatCents(summary.sales.total_cents)}
+                {summary.sales.por_conciliar_count
+                  ? ` · ${summary.sales.por_conciliar_count} por conciliar`
+                  : ""}
+              </Text>
+            ) : null}
+
+            {sales.length === 0 ? (
+              <EmptyState title="Sin ventas" message={`No hay ventas en ${bounds.label.toLowerCase()}.`} />
+            ) : (
+              sales.map((sale) => {
+                const pending = isPorConciliar(sale);
+                const icon = paymentMethodIcon(sale.payment_method);
+                return (
+                  <View
+                    key={sale.id}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: space[12],
+                      paddingVertical: space[12],
+                      borderBottomWidth: 1,
+                      borderBottomColor: color.line,
+                    }}>
+                    <View
+                      style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: radius.pill,
+                        backgroundColor: color.surface,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}>
+                      <Ionicons name={icon} size={20} color={color.ink} />
+                    </View>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>{sale.folio}</Text>
+                      <Text style={[typography.caption, { color: color.muted }]}>
+                        {formatSaleTime(sale.created_at)}
+                      </Text>
+                      {pending ? <Pill label="Por conciliar" tone="warn" /> : null}
+                    </View>
+                    <Money cents={sale.total_cents} size="body" />
+                  </View>
+                );
+              })
+            )}
+          </View>
+        ) : null}
+
         {segment === "fiados" ? (
-          <View style={{ gap: 10 }}>
+          <View style={{ gap: space[12] }}>
             <Field label="Nombre" value={customer} onChangeText={setCustomer} />
             <Field label="Monto" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
             <Field label="Fecha límite" value={due} onChangeText={setDue} />
             <ActionButton label="Anotar fiado" onPress={createCredit} />
             {credits.map((credit) => (
-              <View key={credit.id} style={{ backgroundColor: rules.paper, borderRadius: rules.radius, padding: 12, gap: 8 }}>
-                <Text style={{ fontFamily: font.semibold }}>{credit.customer_name}</Text>
-                <Text style={{ fontFamily: font.regular, color: rules.muted }}>{formatCents(credit.amount_cents)} · {credit.status} · {credit.due_date}</Text>
-                {credit.status !== "paid" ? <ActionButton label="Marcar pagado" onPress={() => pay(credit.id)} /> : null}
-              </View>
+              <Card key={credit.id}>
+                <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>{credit.customer_name}</Text>
+                <Text style={[typography.caption, { color: color.muted }]}>
+                  {formatCents(credit.amount_cents)} · {credit.status} · {credit.due_date}
+                </Text>
+                {credit.status !== "paid" ? (
+                  <ActionButton label="Marcar pagado" onPress={() => pay(credit.id)} />
+                ) : null}
+              </Card>
             ))}
           </View>
         ) : null}
+
         {segment === "merma" ? (
-          <View style={{ gap: 10 }}>
+          <View style={{ gap: space[12] }}>
             {products.map((product) => (
-              <Pressable key={product.id} accessibilityRole="button" onPress={() => setProductId(product.id)} style={{ padding: 12, borderRadius: 12, backgroundColor: product.id === productId ? rules.ink : rules.paper }}>
-                <Text style={{ color: product.id === productId ? rules.paper : rules.ink, fontFamily: font.semibold }}>{product.name}</Text>
+              <Pressable
+                key={product.id}
+                accessibilityRole="button"
+                onPress={() => setProductId(product.id)}
+                style={{
+                  padding: space[12],
+                  borderRadius: radius.control,
+                  backgroundColor: product.id === productId ? color.ink : color.surface,
+                }}>
+                <Text
+                  style={{
+                    color: product.id === productId ? color.bg : color.ink,
+                    fontFamily: fontFamily.semibold,
+                  }}>
+                  {product.name}
+                </Text>
               </Pressable>
             ))}
             <Field label="Cantidad" keyboardType="number-pad" value={wasteQty} onChangeText={setWasteQty} />
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[8] }}>
               {WASTE_REASONS.map((item) => (
-                <Pressable key={item.id} accessibilityRole="button" onPress={() => setReason(item.id)} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: item.id === reason ? rules.ink : rules.paper }}>
-                  <Text style={{ color: item.id === reason ? rules.paper : rules.ink, fontFamily: font.semibold }}>{item.label}</Text>
+                <Pressable
+                  key={item.id}
+                  accessibilityRole="button"
+                  onPress={() => setReason(item.id)}
+                  style={{
+                    paddingHorizontal: space[12],
+                    paddingVertical: space[8],
+                    borderRadius: radius.pill,
+                    backgroundColor: item.id === reason ? color.ink : color.surface,
+                  }}>
+                  <Text
+                    style={{
+                      color: item.id === reason ? color.bg : color.ink,
+                      fontFamily: fontFamily.semibold,
+                    }}>
+                    {item.label}
+                  </Text>
                 </Pressable>
               ))}
             </View>
             <ActionButton label="Registrar merma" onPress={registerWaste} />
           </View>
         ) : null}
+
         {segment === "corte" ? (
-          <View style={{ gap: 10 }}>
-            {cuts.map((cut) => (
-              <Text key={cut.id} style={{ fontFamily: font.regular }}>{cut.result} · contado {formatCents(cut.counted_cash_cents)} · diferencia {formatCents(cut.difference_cents)}</Text>
-            ))}
-            <Field label="Efectivo contado" keyboardType="decimal-pad" value={counted} onChangeText={setCounted} />
-            <ActionButton label="Hacer corte" onPress={closeCut} />
+          <View style={{ gap: space[16] }}>
+            <Card>
+              <Text style={[typography.label, { marginBottom: space[4] }]}>Esperado hoy</Text>
+              <View style={{ flexDirection: "row", gap: space[16] }}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={typography.caption}>Efectivo</Text>
+                  <Money cents={expectedCash} size="h2" />
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={typography.caption}>CoDi</Text>
+                  <Money cents={expectedCodi} size="h2" />
+                </View>
+              </View>
+            </Card>
+
+            <Field
+              label="Efectivo contado"
+              keyboardType="decimal-pad"
+              value={counted}
+              onChangeText={setCounted}
+              placeholder="0.00"
+            />
+
+            <View
+              style={{
+                padding: space[16],
+                borderRadius: radius.card,
+                backgroundColor:
+                  differenceCents === null
+                    ? color.surface
+                    : differenceCents === 0
+                      ? color.okSoft
+                      : differenceCents > 0
+                        ? color.okSoft
+                        : color.dangerSoft,
+                gap: space[4],
+              }}>
+              <Text style={typography.caption}>Diferencia</Text>
+              {differenceCents === null ? (
+                <Text style={[typography.h2, { color: color.muted }]}>—</Text>
+              ) : (
+                <Money
+                  cents={differenceCents}
+                  size="h2"
+                  tone={differenceCents === 0 ? "ok" : differenceCents > 0 ? "ok" : "danger"}
+                />
+              )}
+              <Text style={[typography.caption, { color: color.muted }]}>
+                Contado menos efectivo esperado
+              </Text>
+            </View>
+
+            <ActionButton label="Cerrar día" onPress={closeDay} />
+
+            {cuts.length > 0 ? (
+              <View style={{ gap: space[8] }}>
+                <Text style={typography.caption}>Cortes recientes</Text>
+                {cuts.slice(0, 5).map((cut) => (
+                  <Text key={cut.id} style={[typography.body, { color: color.muted }]}>
+                    {cut.result} · contado {formatCents(cut.counted_cash_cents)} · diff{" "}
+                    {formatCents(cut.difference_cents)}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
           </View>
         ) : null}
+
         {segment === "reportes" ? (
-          <View style={{ gap: 10 }}>
-            <Banner text={reportText || "Cargando el reporte de hoy."} />
+          <View style={{ gap: space[12] }}>
+            <Banner text={reportText || "Cargando el reporte."} />
             <ActionButton label="Compartir corte por WhatsApp" onPress={shareReport} />
           </View>
         ) : null}
+
         {segment === "gastos" ? (
-          <View style={{ gap: 10 }}>
+          <View style={{ gap: space[12] }}>
             <Field label="Concepto" value={concept} onChangeText={setConcept} />
-            <Field label="Monto" keyboardType="decimal-pad" value={expenseAmount} onChangeText={setExpenseAmount} />
+            <Field
+              label="Monto"
+              keyboardType="decimal-pad"
+              value={expenseAmount}
+              onChangeText={setExpenseAmount}
+            />
             <ActionButton label="Guardar gasto" onPress={createExpense} />
             {expenses.map((expense) => (
-              <Text key={expense.id} style={{ fontFamily: font.regular }}>{expense.concept} · {formatCents(expense.amount_cents)}</Text>
+              <Text key={expense.id} style={typography.body}>
+                {expense.concept} · {formatCents(expense.amount_cents)}
+              </Text>
             ))}
           </View>
         ) : null}
+
         {stalls.length === 0 ? <Banner text="Crea el puesto al registrar el negocio." /> : null}
       </ScrollView>
     </Screen>

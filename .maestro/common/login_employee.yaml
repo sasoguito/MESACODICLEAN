@@ -1,0 +1,14 @@
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+- assertVisible: "MESA"
+- tapOn: "Soy empleado"
+- assertVisible: "Código de empleado"
+- tapOn: "Código"
+- eraseText
+- inputText: ${MESA_EMPLOYEE_CODE}
+- tapOn: "Entrar a vender"
+- extendedWaitUntil:
+    visible: "Vender"
+    timeout: 30000

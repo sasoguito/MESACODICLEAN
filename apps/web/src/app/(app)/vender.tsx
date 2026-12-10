@@ -1,133 +1,208 @@
-import { router, useFocusEffect } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
-import { Image, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import NetInfo from "@react-native-community/netinfo";
+import { router, useFocusEffect, type Href } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Pressable, RefreshControl, ScrollView, Text, useWindowDimensions, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
-import type { DaySessionOut, PaymentIntentOut, ProductOut, SaleCreateRequest, SaleOut, StallOut } from "@/api/types";
+import { cashIdempotencyKey, codiIdempotencyKey } from "@/api/saleWrite";
+import type {
+  DaySessionOut,
+  PaymentIntentOut,
+  ProductOut,
+  ReportSummaryOut,
+  SaleCreateRequest,
+  StallOut,
+} from "@/api/types";
 import { useSession } from "@/auth/session";
+import { isIntentPaid } from "@/features/sell/codiStatus";
+import { CartBar } from "@/features/sell/CartBar";
+import { CodiSheet } from "@/features/sell/CodiSheet";
+import { PaySheet } from "@/features/sell/PaySheet";
+import { ProductGrid } from "@/features/sell/ProductGrid";
+import { QtyEditor } from "@/features/sell/QtyEditor";
+import { SaleDone } from "@/features/sell/SaleDone";
+import { useSaleFlow } from "@/features/sell/useSaleFlow";
+import { queueTotals } from "@/features/sell/offlineQueue";
+import {
+  enqueueOfflineSaleForBusiness,
+  subscribeOfflineQueue,
+  syncOfflineQueue,
+} from "@/features/sell/offlineSync";
 import { canSell } from "@/logic/guide";
-import { enqueueOfflineSale, loadOfflineSales, replaceOfflineSales } from "@/logic/offline";
-import { formatCents, isDayOpen, newKey, pesosToCents } from "@/logic/money";
-import { rules } from "@/logic/rules";
-import { ActionButton, Avatar, Banner, Field, Screen, Title, font } from "@/ui/ui";
-
-type Line = { product: ProductOut; quantity: number };
+import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
+import { formatCents, isDayOpen, pesosToCents } from "@/logic/money";
+import { EmptyState } from "@/ui/EmptyState";
+import { ErrorState } from "@/ui/ErrorState";
+import { Money } from "@/ui/Money";
+import { OfflinePill } from "@/ui/OfflinePill";
+import { SkeletonGrid } from "@/ui/Skeleton";
+import { Toast } from "@/ui/Toast";
+import { ActionButton, Banner, Field, Screen, Title } from "@/ui/ui";
+import { color, fontFamily, radius, space, type as typography } from "@/ui/theme";
 
 export default function SellScreen() {
   const { profile } = useSession();
   const { width } = useWindowDimensions();
+  const flow = useSaleFlow();
+  const setFlowError = flow.setError;
   const [stalls, setStalls] = useState<StallOut[]>([]);
   const [stallId, setStallId] = useState<string | null>(null);
   const [products, setProducts] = useState<ProductOut[]>([]);
   const [query, setQuery] = useState("");
-  const [cart, setCart] = useState<Line[]>([]);
+  const [category, setCategory] = useState<string>("Todo");
   const [session, setSession] = useState<DaySessionOut | null>(null);
   const [opening, setOpening] = useState("0");
-  const [received, setReceived] = useState("");
-  const [sheet, setSheet] = useState<"peek" | "pay" | "codi">("peek");
-  const [intent, setIntent] = useState<PaymentIntentOut | null>(null);
-  const [done, setDone] = useState<SaleOut | null>(null);
-  const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [queued, setQueued] = useState(0);
+  const [offline, setOffline] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [qtyProduct, setQtyProduct] = useState<ProductOut | null>(null);
+  const [report, setReport] = useState<ReportSummaryOut | null>(null);
 
   const sells = profile
     ? canSell(profile.user.role, profile.business.mode, profile.employee?.can_sell ?? true)
     : false;
+  const collaborativoOwner = profile?.user.role === "owner" && profile.business.mode === "colaborativo";
+  const businessId = profile?.business.id;
+
+  useEffect(() => {
+    return subscribeOfflineQueue((snapshot) => {
+      setQueued(queueTotals(snapshot).total);
+    });
+  }, []);
+
+  useEffect(() => {
+    return NetInfo.addEventListener((state) => {
+      setOffline(!(state.isConnected && state.isInternetReachable !== false));
+    });
+  }, []);
 
   const refreshQueue = useCallback(async () => {
-    const pending = await loadOfflineSales();
-    setQueued(pending.length);
-    if (pending.length === 0) return;
     try {
-      const synced = await mesa.syncSales(pending);
-      const keep: SaleCreateRequest[] = [];
-      let created = 0;
-      synced.results.forEach((result, index) => {
-        if (result.status === "error") keep.push(pending[index]!);
-        else created += 1;
-      });
-      await replaceOfflineSales(keep);
-      setQueued(keep.length);
-      if (created > 0) setNotice(`Se sincronizaron ${created} ventas offline.`);
+      const next = await syncOfflineQueue();
+      if (next) setQueued(queueTotals(next).total);
     } catch {
       // keep queue until the network returns
     }
   }, []);
 
+  const fetchLists = useCallback(async () => {
+    const tasks: Promise<unknown>[] = [mesa.stalls(), mesa.products()];
+    if (collaborativoOwner) tasks.push(mesa.report().catch(() => null));
+    const [stallList, productList, summary] = await Promise.all(tasks);
+    const active = (stallList as StallOut[]).filter((stall) => stall.is_active);
+    setStalls(active);
+    setProducts(productList as ProductOut[]);
+    if (summary) setReport(summary as ReportSummaryOut);
+    const preferred = profile?.employee?.default_stall_id;
+    const next = active.find((stall) => stall.id === preferred)?.id ?? active[0]?.id ?? null;
+    setStallId(next);
+    if (next) {
+      const sessions = await mesa.sessions(next);
+      setSession(sessions.find(isDayOpen) ?? null);
+    }
+    await refreshQueue();
+  }, [collaborativoOwner, profile?.employee?.default_stall_id, refreshQueue]);
+
   const load = useCallback(() => {
     let alive = true;
-    Promise.all([mesa.stalls(), mesa.products()])
-      .then(async ([stallList, productList]) => {
-        if (!alive) return;
-        const active = stallList.filter((stall) => stall.is_active);
-        setStalls(active);
-        setProducts(productList.filter((product) => product.is_available));
-        const preferred = profile?.employee?.default_stall_id;
-        const next = active.find((stall) => stall.id === preferred)?.id ?? active[0]?.id ?? null;
-        setStallId(next);
-        if (next) {
-          const sessions = await mesa.sessions(next);
-          if (!alive) return;
-          setSession(sessions.find(isDayOpen) ?? null);
-        }
-        await refreshQueue();
-      })
+    setLoading(true);
+    setLoadError("");
+    void fetchLists()
       .catch((err: unknown) => {
-        if (alive) setError(err instanceof ApiError ? err.message : "No se pudo cargar la caja.");
+        if (!alive) return;
+        const message = err instanceof ApiError ? err.message : "No se pudo cargar la caja.";
+        setLoadError(message);
+        setFlowError(message);
+        void hapticError();
+      })
+      .finally(() => {
+        if (!alive) return;
+        setLoading(false);
+        setRefreshing(false);
       });
     return () => {
       alive = false;
     };
-  }, [profile?.employee?.default_stall_id, refreshQueue]);
+  }, [fetchLists, setFlowError]);
 
   useFocusEffect(load);
 
-  const visible = products.filter((product) => product.name.toLowerCase().includes(query.trim().toLowerCase()));
-  const total = cart.reduce((sum, line) => sum + line.product.price_cents * line.quantity, 0);
-  const count = cart.reduce((sum, line) => sum + line.quantity, 0);
-  const tile = Math.floor((Math.min(width, 480) - 40 - 12) / 2);
-  const receivedCents = pesosToCents(received);
-  const change = receivedCents !== null && receivedCents >= total ? receivedCents - total : null;
+  async function onRefresh() {
+    setRefreshing(true);
+    setLoadError("");
+    try {
+      await fetchLists();
+    } catch (err: unknown) {
+      const message = err instanceof ApiError ? err.message : "No se pudo cargar la caja.";
+      setLoadError(message);
+      setFlowError(message);
+      void hapticError();
+    } finally {
+      setRefreshing(false);
+      setLoading(false);
+    }
+  }
+
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    for (const product of products) {
+      if (product.category?.trim()) set.add(product.category.trim());
+    }
+    return ["Todo", ...Array.from(set).sort((a, b) => a.localeCompare(b, "es"))];
+  }, [products]);
+
+  const visible = products.filter((product) => {
+    const q = query.trim().toLowerCase();
+    if (q && !product.name.toLowerCase().includes(q)) return false;
+    if (category !== "Todo" && (product.category ?? "") !== category) return false;
+    return true;
+  });
+
+  const cols = width >= 768 ? 3 : 2;
+  const tile = Math.floor((Math.min(width, 480) - 40 - 12 * (cols - 1)) / cols);
+  const phase = flow.state.phase;
+  const received = phase.kind === "cash" ? phase.received : "";
+  const quantities = Object.fromEntries(flow.state.cart.map((line) => [line.product.id, line.quantity]));
+  const dayOpen = Boolean(session && isDayOpen(session));
+  const paying = phase.kind === "codi" || checkoutOpen;
+  const collapsed = Boolean(
+    sells && flow.state.cart.length > 0 && phase.kind !== "done" && !paying,
+  );
+  const expandedCheckout = Boolean(
+    sells && flow.state.cart.length > 0 && phase.kind !== "done" && paying,
+  );
 
   function add(product: ProductOut) {
     if (!sells) {
-      setError("En modo Colaborativo el dueño supervisa y no vende.");
+      flow.setError("En modo Colaborativo el dueño supervisa y no vende.");
       return;
     }
-    setDone(null);
-    setCart((current) => {
-      const found = current.find((line) => line.product.id === product.id);
-      if (found) {
-        return current.map((line) =>
-          line.product.id === product.id ? { ...line, quantity: line.quantity + 1 } : line,
-        );
-      }
-      return [...current, { product, quantity: 1 }];
-    });
+    if (!product.is_available) return;
+    setNotice("");
+    flow.addItem(product);
+    void hapticLight();
   }
 
-  function bump(productId: string, delta: number) {
-    setCart((current) =>
-      current
-        .map((line) =>
-          line.product.id === productId ? { ...line, quantity: line.quantity + delta } : line,
-        )
-        .filter((line) => line.quantity > 0),
-    );
+  function openCheckout() {
+    setCheckoutOpen(true);
+    const exact = (flow.total / 100).toFixed(flow.total % 100 === 0 ? 0 : 2);
+    flow.openCash(exact);
   }
 
   async function openDay() {
-    if (!stallId) return setError("Primero crea un puesto en Productos.");
+    if (!stallId) return flow.setError("Primero crea un puesto en Productos.");
     const cents = pesosToCents(opening);
-    if (cents === null) return setError("Escribe el efectivo inicial, aunque sea 0.");
-    setError("");
+    if (cents === null) return flow.setError("Escribe el efectivo inicial, aunque sea 0.");
     try {
       const opened = await mesa.openDay(stallId, cents);
       setSession(opened);
       setNotice("Día abierto.");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudo abrir el día.");
+      flow.setError(err instanceof ApiError ? err.message : "No se pudo abrir el día.");
     }
   }
 
@@ -140,18 +215,18 @@ export default function SellScreen() {
   }
 
   async function chargeCash() {
-    const amount = pesosToCents(received || formatCents(total).replace("$", ""));
-    if (amount === null) return setError("Escribe cuánto te dieron.");
-    if (amount < total) return setError("El efectivo no cubre el total.");
-    if (!stallId) return setError("No hay puesto.");
-    const activeStall = stallId;
-    setError("");
+    const amount = pesosToCents(received || formatCents(flow.total).replace("$", ""));
+    if (amount === null) return flow.setError("Escribe cuánto te dieron.");
+    if (amount < flow.total) return flow.setError("El efectivo no cubre el total.");
+    if (!stallId) return flow.setError("No hay puesto.");
+    const draftKey = flow.state.draftKey;
+    if (!draftKey) return flow.setError("El carrito no tiene clave de cobro.");
     const payload: SaleCreateRequest = {
-      stall_id: activeStall,
+      stall_id: stallId,
       day_session_id: session && isDayOpen(session) ? session.id : "pending",
-      items: cart.map((line) => ({ product_id: line.product.id, quantity: line.quantity })),
+      items: flow.state.cart.map((line) => ({ product_id: line.product.id, quantity: line.quantity })),
       amount_received_cents: amount,
-      idempotency_key: newKey(),
+      idempotency_key: cashIdempotencyKey(draftKey),
       client_created_at: new Date().toISOString(),
       offline: false,
     };
@@ -159,9 +234,8 @@ export default function SellScreen() {
       const day = await ensureSession();
       payload.day_session_id = day.id;
       const sale = await mesa.createSale(payload);
-      setDone(sale);
-      setCart([]);
-      setSheet("peek");
+      flow.paid(sale);
+      void hapticSuccess();
       setNotice(`Cobrado ${sale.folio}. Cambio ${formatCents(sale.change_cents)}.`);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 0 || err.code === "RED")) {
@@ -170,228 +244,327 @@ export default function SellScreen() {
           if (!day) throw err;
           payload.day_session_id = day.id;
           payload.offline = true;
-          await enqueueOfflineSale(payload);
-          setQueued((value) => value + 1);
-          setCart([]);
-          setSheet("peek");
+          if (!businessId) throw err;
+          const queuedResult = await enqueueOfflineSaleForBusiness(businessId, payload);
+          if (!queuedResult.ok) {
+            flow.setError(queuedResult.message);
+            void hapticError();
+            return;
+          }
+          flow.cancel();
+          setCheckoutOpen(false);
+          setQtyProduct(null);
           setNotice("Sin red: la venta quedó en la cola offline.");
           return;
         } catch {
           // fall through
         }
       }
-      setError(err instanceof ApiError ? err.message : "No se pudo cobrar.");
+      flow.setError(err instanceof ApiError ? err.message : "No se pudo cobrar.");
+      void hapticError();
     }
   }
 
-  async function chargeCodi() {
-    setError("");
+  async function celebratePaid(sale: { folio: string }) {
+    await hapticSuccess();
+    setNotice(`CoDi pagado · ${sale.folio}`);
+  }
+
+  async function resolvePaidFromIntent(checked: PaymentIntentOut) {
+    if (!isIntentPaid(checked)) return;
+    if (checked.sale_id) {
+      const sales = await mesa.sales(stallId ?? undefined);
+      const found = sales.find((item) => item.id === checked.sale_id);
+      if (found) {
+        flow.paid(found);
+        await celebratePaid(found);
+        return;
+      }
+    }
+    setNotice("CoDi marcado como pagado. Actualiza ventas si no aparece el folio.");
+  }
+
+  async function chargeCodi(draftKeyOverride?: string) {
+    if (!stallId) return flow.setError("No hay puesto.");
+    const draftKey = draftKeyOverride ?? flow.state.draftKey;
+    if (!draftKey) return flow.setError("El carrito no tiene clave de cobro.");
     try {
       const day = await ensureSession();
       const result = await mesa.codi({
         stall_id: stallId,
         day_session_id: day.id,
-        items: cart.map((line) => ({ product_id: line.product.id, quantity: line.quantity })),
-        idempotency_key: newKey(),
+        items: flow.state.cart.map((line) => ({ product_id: line.product.id, quantity: line.quantity })),
+        idempotency_key: codiIdempotencyKey(draftKey),
         client_created_at: new Date().toISOString(),
       });
-      setIntent(result.intent);
-      setSheet("codi");
-      if (result.sale) setDone(result.sale);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudo crear el cobro CoDi.");
-    }
-  }
-
-  async function verify() {
-    if (!intent) return;
-    setError("");
-    try {
-      const checked = await mesa.verifyIntent(intent.id);
-      setIntent(checked);
-      if (checked.sale_id) {
-        const sale = await mesa.sales(stallId ?? undefined);
-        const found = sale.find((item) => item.id === checked.sale_id);
-        if (found) setDone(found);
+      flow.openCodi(result.intent);
+      if (result.sale && isIntentPaid(result.intent)) {
+        flow.paid(result.sale);
+        await celebratePaid(result.sale);
       }
-      setNotice(checked.status === "paid" || checked.paid_at ? "CoDi pagado." : `CoDi: ${checked.status}`);
-      if (checked.status === "paid" || checked.sale_status === "paid") setCart([]);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudo verificar CoDi.");
+      flow.setError(err instanceof ApiError ? err.message : "No se pudo crear el cobro CoDi.");
+      void hapticError();
     }
   }
 
-  const qr = useMemo(() => {
-    const raw = intent?.qr_image_base64;
-    if (!raw) return null;
-    return raw.startsWith("data:") ? raw : `data:image/png;base64,${raw}`;
-  }, [intent]);
+  async function renewCodiQr() {
+    const nextKey = flow.renewDraftKey();
+    await chargeCodi(nextKey);
+  }
+
+  function setProductQty(next: number) {
+    if (!qtyProduct) return;
+    const current = quantities[qtyProduct.id] ?? 0;
+    const delta = next - current;
+    if (delta === 0) return;
+    if (current === 0 && delta > 0) {
+      for (let i = 0; i < delta; i += 1) flow.addItem(qtyProduct);
+      return;
+    }
+    flow.bump(qtyProduct.id, delta);
+  }
+
+  if (collaborativoOwner) {
+    return (
+      <Screen>
+        <ScrollView
+          contentContainerStyle={{ padding: space[16], gap: space[12] }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}>
+          <Title>Hoy</Title>
+          {loadError ? <ErrorState message={loadError} onRetry={() => void onRefresh()} /> : null}
+          <OfflinePill
+            pending={queued}
+            offline={offline}
+            accessibilityLabel="Ver pendientes offline"
+            onPress={() => router.push("/pendientes" as Href)}
+          />
+          <Banner text="En modo Colaborativo supervisas. Quien vende es el empleado." />
+          <View
+            style={{
+              backgroundColor: color.bg,
+              borderRadius: radius.card,
+              borderWidth: 1,
+              borderColor: color.line,
+              padding: space[16],
+              gap: space[8],
+            }}>
+            <Text style={[typography.caption, { color: color.muted }]}>Ventas de hoy</Text>
+            <Money cents={report?.sales.total_cents ?? 0} size="display" />
+            <View style={{ flexDirection: "row", gap: space[12] }}>
+              <View style={{ flex: 1 }}>
+                <Text style={typography.caption}>Efectivo</Text>
+                <Money cents={report?.sales.cash_cents ?? 0} size="label" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={typography.caption}>CoDi</Text>
+                <Money cents={report?.sales.codi_cents ?? 0} size="label" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={typography.caption}>Utilidad</Text>
+                <Money cents={report?.utility_cents ?? 0} size="label" />
+              </View>
+            </View>
+          </View>
+          <ActionButton label="Ver ventas" onPress={() => router.push("/ventas")} />
+          <ActionButton tone="outline" label="Empleados" onPress={() => router.push("/empleados")} />
+          <ActionButton tone="outline" label="Asistente Pey" onPress={() => router.push("/pey" as Href)} />
+        </ScrollView>
+      </Screen>
+    );
+  }
 
   return (
     <Screen>
       <ScrollView
-        contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: cart.length ? 340 : 24 }}
-        keyboardShouldPersistTaps="handled">
-        <Title>Vender</Title>
-        {queued > 0 ? <Banner text={`${queued} ventas esperando sincronizar.`} /> : null}
+        contentContainerStyle={{
+          padding: space[16],
+          gap: space[12],
+          paddingBottom: flow.state.cart.length || phase.kind === "done" ? 200 : 24,
+        }}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          <Title>Vender</Title>
+          <OfflinePill
+            pending={queued}
+            offline={offline}
+            accessibilityLabel="Ver pendientes offline"
+            onPress={() => router.push("/pendientes" as Href)}
+          />
+        </View>
+        {loadError && !loading ? <ErrorState message={loadError} onRetry={() => void onRefresh()} /> : null}
+
         {stalls.length > 1 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {stalls.map((stall) => (
               <Pressable
                 key={stall.id}
                 accessibilityRole="button"
+                accessibilityLabel={stall.name}
                 onPress={() => setStallId(stall.id)}
                 style={{
                   paddingHorizontal: 12,
                   paddingVertical: 8,
-                  borderRadius: 999,
-                  backgroundColor: stall.id === stallId ? rules.ink : rules.paper,
+                  borderRadius: radius.pill,
+                  backgroundColor: stall.id === stallId ? color.ink : color.surface,
                 }}>
-                <Text style={{ fontFamily: font.semibold, color: stall.id === stallId ? rules.paper : rules.ink }}>
+                <Text
+                  style={{
+                    fontFamily: fontFamily.semibold,
+                    color: stall.id === stallId ? color.bg : color.ink,
+                  }}>
                   {stall.name}
                 </Text>
               </Pressable>
             ))}
           </ScrollView>
         ) : null}
-        {!sells ? <Banner text="En modo Colaborativo el dueño supervisa y no vende." /> : null}
-        {error ? <Banner tone="error" text={error} /> : null}
-        {notice ? <Banner tone="ok" text={notice} /> : null}
-        {done ? (
-          <Banner tone="ok" text={`${done.folio} · ${formatCents(done.total_cents)} · ${done.payment_method}`} />
+
+        {phase.kind === "error" ? <Banner tone="error" text={phase.message} /> : null}
+        {notice ? <Toast message={notice} onDismiss={() => setNotice("")} /> : null}
+
+        {!stallId ? (
+          <EmptyState
+            title="Sin puesto"
+            message="Crea un puesto para empezar a cobrar."
+            actionLabel="Crear puesto"
+            onAction={() => router.push("/productos?nuevo=1")}
+          />
         ) : null}
-        {!stallId ? <ActionButton label="Crear puesto" onPress={() => router.push("/productos?nuevo=1")} /> : null}
-        {stallId && !session ? (
-          <View style={{ gap: 8 }}>
+
+        {stallId && !dayOpen ? (
+          <View
+            style={{
+              gap: space[8],
+              padding: space[12],
+              borderRadius: radius.card,
+              backgroundColor: color.warnSoft,
+              borderWidth: 1,
+              borderColor: color.warnSoft,
+            }}>
+            <Text style={[typography.label, { color: color.warn }]}>
+              Día sin abrir — se abrirá solo al cobrar, o ábrelo ahora.
+            </Text>
             <Field label="Efectivo inicial" keyboardType="decimal-pad" value={opening} onChangeText={setOpening} />
             <ActionButton label="Abrir día" onPress={openDay} />
           </View>
         ) : null}
-        <Field label="Buscar" value={query} onChangeText={setQuery} />
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-          {visible.map((product) => (
-            <Pressable
-              key={product.id}
-              accessibilityRole="button"
-              onPress={() => add(product)}
-              style={{
-                width: tile,
-                backgroundColor: rules.paper,
-                borderRadius: rules.radius,
-                borderWidth: 1,
-                borderColor: rules.line,
-                overflow: "hidden",
-              }}>
-              <View style={{ height: 112, alignItems: "center", justifyContent: "center", backgroundColor: rules.soft }}>
-                <Avatar name={product.name} photoUrl={product.photo_url} size={64} />
-              </View>
-              <View style={{ padding: 12, gap: 2 }}>
-                <Text style={{ fontFamily: font.semibold, fontSize: 16, color: rules.ink }}>{product.name}</Text>
-                <Text style={{ fontFamily: font.medium, color: rules.muted }}>{formatCents(product.price_cents)}</Text>
-              </View>
-            </Pressable>
-          ))}
-        </View>
-        {visible.length === 0 ? (
-          <ActionButton label="Registrar primer producto" onPress={() => router.push("/productos?nuevo=1")} />
+
+        {stallId ? (
+          <>
+            <Field label="Buscar producto…" value={query} onChangeText={setQuery} />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {categories.map((item) => (
+                <Pressable
+                  key={item}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Categoría ${item}`}
+                  onPress={() => setCategory(item)}
+                  style={{
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    borderRadius: radius.pill,
+                    backgroundColor: category === item ? color.ink : color.surface,
+                  }}>
+                  <Text
+                    style={{
+                      fontFamily: fontFamily.semibold,
+                      color: category === item ? color.bg : color.ink,
+                    }}>
+                    {item}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </>
+        ) : null}
+
+        {loading ? <SkeletonGrid count={6} tileHeight={160} /> : null}
+
+        {!loading && stallId && visible.length > 0 ? (
+          <ProductGrid
+            products={visible}
+            tileWidth={tile}
+            quantities={quantities}
+            onAdd={add}
+            onEditQuantity={setQtyProduct}
+          />
+        ) : null}
+
+        {!loading && stallId && products.length === 0 ? (
+          <EmptyState
+            title="Aún no hay productos"
+            message="Registra el primero para empezar a vender."
+            actionLabel="Registrar primer producto"
+            onAction={() => router.push("/productos?nuevo=1")}
+          />
+        ) : null}
+
+        {!loading && stallId && products.length > 0 && visible.length === 0 ? (
+          <EmptyState title="Sin coincidencias" message="Prueba otra búsqueda o categoría." />
         ) : null}
       </ScrollView>
-      {sells && cart.length > 0 ? (
-        <View
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: rules.paper,
-            borderTopLeftRadius: 20,
-            borderTopRightRadius: 20,
-            borderTopWidth: 1,
-            borderColor: rules.line,
-            padding: 16,
-            gap: 8,
-          }}>
-          <View style={{ alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: rules.line }} />
-          {cart.map((line) => (
-            <View key={line.product.id} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <Text style={{ flex: 1, fontFamily: font.medium, color: rules.ink }}>{line.product.name}</Text>
-              <Pressable accessibilityRole="button" onPress={() => bump(line.product.id, -1)} style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: rules.soft, alignItems: "center", justifyContent: "center" }}>
-                <Text style={{ fontFamily: font.bold, fontSize: 18 }}>−</Text>
-              </Pressable>
-              <Text style={{ fontFamily: font.semibold, minWidth: 20, textAlign: "center" }}>{line.quantity}</Text>
-              <Pressable accessibilityRole="button" onPress={() => bump(line.product.id, 1)} style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: rules.soft, alignItems: "center", justifyContent: "center" }}>
-                <Text style={{ fontFamily: font.bold, fontSize: 18 }}>+</Text>
-              </Pressable>
-            </View>
-          ))}
-          <Text style={{ fontFamily: font.medium, color: rules.muted }}>{count} productos</Text>
-          <Text style={{ fontFamily: font.bold, fontSize: 36, color: rules.ink }}>{formatCents(total)}</Text>
-          {sheet === "pay" ? (
-            <>
-              <Field
-                label="Efectivo recibido"
-                keyboardType="decimal-pad"
-                value={received}
-                onChangeText={setReceived}
-                placeholder={formatCents(total)}
-              />
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {rules.cashQuick.map((pesos) => (
-                  <Pressable
-                    key={pesos}
-                    accessibilityRole="button"
-                    onPress={() => setReceived(String(Math.max(pesos, Math.ceil(total / 100))))}
-                    style={{
-                      paddingHorizontal: 14,
-                      paddingVertical: 10,
-                      borderRadius: 12,
-                      backgroundColor: rules.soft,
-                    }}>
-                    <Text style={{ fontFamily: font.semibold }}>${pesos}</Text>
-                  </Pressable>
-                ))}
-              </View>
-              {change !== null ? (
-                <Text style={{ fontFamily: font.semibold, fontSize: 18 }}>Cambio {formatCents(change)}</Text>
-              ) : null}
-            </>
-          ) : null}
-          {sheet === "codi" && intent ? (
-            <View style={{ alignItems: "center", gap: 8 }}>
-              {qr ? (
-                <Image source={{ uri: qr }} style={{ width: 180, height: 180 }} />
-              ) : (
-                <Text selectable style={{ fontFamily: font.regular }}>
-                  {intent.qr_string}
-                </Text>
-              )}
-              <Text style={{ fontFamily: font.medium }}>{intent.status}</Text>
-              <ActionButton label="Ya pagué, verificar" onPress={verify} />
-            </View>
-          ) : null}
-          {sheet !== "codi" ? (
-            <>
-              <ActionButton
-                label="Cobrar"
-                onPress={
-                  sheet === "pay"
-                    ? chargeCash
-                    : async () => {
-                        setReceived(formatCents(total).replace("$", ""));
-                        setSheet("pay");
-                      }
-                }
-              />
-              <ActionButton tone="codi" label="Cobrar con CoDi" onPress={chargeCodi} />
-            </>
-          ) : null}
-        </View>
+
+      {phase.kind === "done" ? (
+        <SaleDone
+          sale={phase.sale}
+          onNewSale={() => {
+            setCheckoutOpen(false);
+            flow.reset();
+          }}
+        />
       ) : null}
-      {!sells ? (
-        <View style={{ padding: 16 }}>
-          <ActionButton tone="outline" label="Ver ventas del día" onPress={() => router.push("/ventas")} />
-        </View>
+
+      {collapsed ? (
+        <CartBar
+          cart={flow.state.cart}
+          count={flow.count}
+          total={flow.total}
+          collapsed
+          onOpenCheckout={openCheckout}
+          onBump={flow.bump}
+        />
       ) : null}
+
+      {expandedCheckout ? (
+        <CartBar
+          cart={flow.state.cart}
+          count={flow.count}
+          total={flow.total}
+          collapsed={false}
+          onOpenCheckout={openCheckout}
+          onBump={flow.bump}>
+          {phase.kind === "codi" ? (
+            <CodiSheet
+              intent={phase.intent}
+              onIntentUpdated={flow.intentUpdated}
+              onPaid={resolvePaidFromIntent}
+              onCancel={() => {
+                flow.closeCodi();
+                setCheckoutOpen(false);
+              }}
+              onRenewQr={renewCodiQr}
+            />
+          ) : (
+            <PaySheet
+              total={flow.total}
+              received={received}
+              onChangeReceived={(value) => flow.openCash(value)}
+              onChargeCash={chargeCash}
+              onChargeCodi={chargeCodi}
+            />
+          )}
+        </CartBar>
+      ) : null}
+
+      <QtyEditor
+        product={qtyProduct}
+        quantity={qtyProduct ? quantities[qtyProduct.id] ?? 0 : 0}
+        visible={Boolean(qtyProduct)}
+        onChange={setProductQty}
+        onClose={() => setQtyProduct(null)}
+      />
     </Screen>
   );
 }

@@ -1,0 +1,11 @@
+# MESA Maestro. Expo Go por defecto; con dev client:
+#   maestro test -e APP_ID=com.mesa.pos .maestro/
+appId: host.exp.Exponent
+env:
+  APP_ID: host.exp.Exponent
+  MESA_EMAIL: mesa.demo@example.com
+  MESA_PASSWORD: Mesa-demo-123
+  MESA_EMPLOYEE_CODE: DEMO01
+  MESA_PAPA: Papa
+  MESA_PLATANO: Plátano
+  MESA_CHICHARRON: Chicharrón

@@ -1,24 +1,36 @@
-import * as ImagePicker from "expo-image-picker";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { useCallback, useMemo, useState } from "react";
+import { Modal, Pressable, RefreshControl, ScrollView, Switch, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import { BOX_SIZES, CATEGORIES, type ProductOut, type StallOut, type StockLevelOut } from "@/api/types";
-import { formatCents, pesosToCents } from "@/logic/money";
-import { rules } from "@/logic/rules";
-import { ActionButton, Avatar, Banner, Field, Screen, Segments, Title, font } from "@/ui/ui";
+import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
+import { pickCompressedSquarePhoto, takeCompressedSquarePhoto } from "@/logic/image";
+import { pesosToCents } from "@/logic/money";
+import { EmptyState } from "@/ui/EmptyState";
+import { ErrorState } from "@/ui/ErrorState";
+import { Money } from "@/ui/Money";
+import { Sheet } from "@/ui/Sheet";
+import { SkeletonList } from "@/ui/SkeletonList";
+import { Toast } from "@/ui/Toast";
+import { ActionButton, Avatar, Field, Screen, Segments, Title } from "@/ui/ui";
+import { color, fontFamily, radius, space, type as typography } from "@/ui/theme";
 
-type Segment = "catalogo" | "inventario" | "nuevo";
+type Segment = "catalogo" | "inventario";
 
 export default function ProductsScreen() {
   const params = useLocalSearchParams<{ nuevo?: string }>();
-  const [segment, setSegment] = useState<Segment>(params.nuevo ? "nuevo" : "catalogo");
+  const [segment, setSegment] = useState<Segment>("catalogo");
   const [products, setProducts] = useState<ProductOut[]>([]);
   const [stalls, setStalls] = useState<StallOut[]>([]);
   const [stock, setStock] = useState<StockLevelOut[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [query, setQuery] = useState("");
+  const [filterCategory, setFilterCategory] = useState("Todo");
+  const [sheetOpen, setSheetOpen] = useState(Boolean(params.nuevo));
+  const [menuFor, setMenuFor] = useState<ProductOut | null>(null);
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("Comida");
@@ -30,46 +42,113 @@ export default function ProductsScreen() {
   const [boxSize, setBoxSize] = useState<(typeof BOX_SIZES)[number]>("20");
   const [mode, setMode] = useState<"unidad" | "caja">("unidad");
   const [editing, setEditing] = useState<ProductOut | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const fetchLists = useCallback(async () => {
+    const [productList, stallList, stockList] = await Promise.all([
+      mesa.products(),
+      mesa.stalls(),
+      mesa.stock(),
+    ]);
+    setProducts(productList);
+    setStalls(stallList.filter((stall) => stall.is_active));
+    setStock(stockList);
+    setStallId((current) => current ?? stallList.find((stall) => stall.is_active)?.id ?? null);
+    setProductId((current) => current ?? productList[0]?.id ?? null);
+  }, []);
 
   const load = useCallback(() => {
     let alive = true;
-    Promise.all([mesa.products(), mesa.stalls(), mesa.stock()])
-      .then(([productList, stallList, stockList]) => {
-        if (!alive) return;
-        setProducts(productList);
-        setStalls(stallList.filter((stall) => stall.is_active));
-        setStock(stockList);
-        setStallId((current) => current ?? stallList.find((stall) => stall.is_active)?.id ?? null);
-        setProductId((current) => current ?? productList[0]?.id ?? null);
-      })
+    setError("");
+    void fetchLists()
       .catch((err: unknown) => {
-        if (alive) setError(err instanceof ApiError ? err.message : "No se pudieron cargar los productos.");
+        if (!alive) return;
+        setError(err instanceof ApiError ? err.message : "No se pudieron cargar los productos.");
+        void hapticError();
+      })
+      .finally(() => {
+        if (!alive) return;
+        setLoading(false);
+        setRefreshing(false);
       });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [fetchLists]);
 
   useFocusEffect(load);
 
-  async function pickPhoto() {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) return setError("Activa el permiso de fotos.");
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: "images", base64: true, quality: 0.3 });
-    if (result.canceled) return;
-    const asset = result.assets[0];
-    const next = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-    if (next.length > 180000) return setError("La foto pesa demasiado. Se queda la inicial.");
-    setPhoto(next);
+  async function onRefresh() {
+    setRefreshing(true);
+    setError("");
+    try {
+      await fetchLists();
+    } catch (err: unknown) {
+      setError(err instanceof ApiError ? err.message : "No se pudieron cargar los productos.");
+      void hapticError();
+    } finally {
+      setRefreshing(false);
+      setLoading(false);
+    }
+  }
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!params.nuevo) return;
+      // Abrir alta al llegar con ?nuevo=1 (guía de inicio / Vender vacío).
+      const id = requestAnimationFrame(() => {
+        setEditing(null);
+        setName("");
+        setPrice("");
+        setPhoto(null);
+        setCategory("Comida");
+        setSheetOpen(true);
+      });
+      return () => cancelAnimationFrame(id);
+    }, [params.nuevo]),
+  );
+
+  const categories = useMemo(() => {
+    const set = new Set<string>(["Todo"]);
+    for (const product of products) {
+      if (product.category?.trim()) set.add(product.category.trim());
+    }
+    return Array.from(set);
+  }, [products]);
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return products.filter((product) => {
+      if (q && !product.name.toLowerCase().includes(q)) return false;
+      if (filterCategory !== "Todo" && (product.category ?? "") !== filterCategory) return false;
+      return true;
+    });
+  }, [products, query, filterCategory]);
+
+  async function applyPhoto(result: Awaited<ReturnType<typeof pickCompressedSquarePhoto>>) {
+    if (!result.ok) {
+      if (result.reason === "cancel") return;
+      return setError(result.message);
+    }
+    setError("");
+    setPhoto(result.dataUrl);
+  }
+
+  function openNew() {
+    resetForm();
+    setSheetOpen(true);
   }
 
   function startEdit(product: ProductOut) {
+    setMenuFor(null);
     setEditing(product);
     setName(product.name);
     setPrice((product.price_cents / 100).toFixed(2));
     setCategory((product.category as (typeof CATEGORIES)[number]) || "Otro");
     setPhoto(product.photo_url);
-    setSegment("nuevo");
+    setSheetOpen(true);
   }
 
   function resetForm() {
@@ -78,6 +157,11 @@ export default function ProductsScreen() {
     setPrice("");
     setPhoto(null);
     setCategory("Comida");
+  }
+
+  function closeSheet() {
+    setSheetOpen(false);
+    resetForm();
   }
 
   async function saveProduct() {
@@ -91,28 +175,42 @@ export default function ProductsScreen() {
         price_cents: cents,
         category,
         photo_url: photo,
-        is_available: true,
+        is_available: editing?.is_available ?? true,
       };
       const saved = editing
         ? await mesa.updateProduct(editing.id, body)
         : await mesa.createProduct(body);
       setNotice(`${saved.name} quedó guardado.`);
-      resetForm();
-      setSegment("catalogo");
+      void hapticSuccess();
+      closeSheet();
       setProducts(await mesa.products());
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo guardar.");
+      void hapticError();
     }
   }
 
-  async function toggle(product: ProductOut) {
+  async function toggle(product: ProductOut, next: boolean) {
+    if (togglingId) return;
     setError("");
+    setTogglingId(product.id);
+    // Optimistic UI while the sold-out / available endpoints round-trip.
+    setProducts((list) =>
+      list.map((item) => (item.id === product.id ? { ...item, is_available: next } : item)),
+    );
     try {
-      const updated = product.is_available ? await mesa.markSoldOut(product.id) : await mesa.markAvailable(product.id);
+      const updated = next ? await mesa.markAvailable(product.id) : await mesa.markSoldOut(product.id);
       setProducts(await mesa.products());
       setNotice(updated.is_available ? `${updated.name} está disponible.` : `${updated.name} está agotado.`);
+      void hapticLight();
     } catch (err) {
+      setProducts((list) =>
+        list.map((item) => (item.id === product.id ? { ...item, is_available: product.is_available } : item)),
+      );
       setError(err instanceof ApiError ? err.message : "No se pudo cambiar el producto.");
+      void hapticError();
+    } finally {
+      setTogglingId(null);
     }
   }
 
@@ -155,60 +253,153 @@ export default function ProductsScreen() {
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
-        <Title>Productos</Title>
+      <ScrollView
+        contentContainerStyle={{ padding: space[16], gap: space[12] }}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space[12] }}>
+          <Title>Productos</Title>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Nuevo producto"
+            onPress={openNew}
+            style={{
+              minHeight: 44,
+              paddingHorizontal: space[12],
+              borderRadius: radius.control,
+              backgroundColor: color.ink,
+              alignItems: "center",
+              justifyContent: "center",
+            }}>
+            <Text style={[typography.label, { color: color.bg, fontFamily: fontFamily.semibold }]}>Nuevo</Text>
+          </Pressable>
+        </View>
+
         <Segments
           value={segment}
-          onChange={(next) => {
-            if (next !== "nuevo") resetForm();
-            setSegment(next);
-          }}
+          onChange={setSegment}
           options={[
             { id: "catalogo", label: "Catálogo" },
             { id: "inventario", label: "Inventario" },
-            { id: "nuevo", label: editing ? "Editar" : "Nuevo" },
           ]}
         />
-        {error ? <Banner tone="error" text={error} /> : null}
-        {notice ? <Banner tone="ok" text={notice} /> : null}
-        {segment === "catalogo" ? (
-          products.length === 0 ? (
-            <ActionButton label="Registrar primer producto" onPress={() => setSegment("nuevo")} />
-          ) : (
-            products.map((product) => (
-              <View
-                key={product.id}
-                style={{
-                  flexDirection: "row",
-                  gap: 12,
-                  alignItems: "center",
-                  backgroundColor: rules.paper,
-                  borderRadius: rules.radius,
-                  padding: 12,
-                }}>
-                <Avatar name={product.name} photoUrl={product.photo_url} size={56} />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontFamily: font.semibold, color: rules.ink }}>{product.name}</Text>
-                  <Text style={{ fontFamily: font.regular, color: rules.muted }}>
-                    {formatCents(product.price_cents)} · {product.is_available ? "Disponible" : "Agotado"} · stock{" "}
-                    {stockOf(product.id)}
-                  </Text>
+
+        {error && !loading ? <ErrorState message={error} onRetry={() => void onRefresh()} /> : null}
+        {notice ? <Toast message={notice} onDismiss={() => setNotice("")} /> : null}
+
+        {segment === "catalogo" && loading ? <SkeletonList count={6} accessibilityLabel="Cargando productos" /> : null}
+
+        {segment === "catalogo" && !loading ? (
+          <>
+            <Field label="Buscar" value={query} onChangeText={setQuery} placeholder="Nombre del producto" />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space[8] }}>
+              {categories.map((item) => {
+                const selected = item === filterCategory;
+                return (
+                  <Pressable
+                    key={item}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Categoría ${item}`}
+                    onPress={() => setFilterCategory(item)}
+                    style={{
+                      paddingHorizontal: space[12],
+                      paddingVertical: space[8],
+                      borderRadius: radius.pill,
+                      backgroundColor: selected ? color.ink : color.surface,
+                    }}>
+                    <Text
+                      style={{
+                        fontFamily: fontFamily.semibold,
+                        color: selected ? color.bg : color.ink,
+                      }}>
+                      {item}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            {products.length === 0 ? (
+              <View style={{ alignItems: "center", paddingVertical: space[24], gap: space[16] }}>
+                <View
+                  style={{
+                    width: 88,
+                    height: 88,
+                    borderRadius: radius.card,
+                    backgroundColor: color.surface,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}>
+                  <Ionicons name="cube-outline" size={40} color={color.muted} />
                 </View>
-                <Pressable accessibilityRole="button" onPress={() => startEdit(product)} style={{ minHeight: 44, justifyContent: "center" }}>
-                  <Text style={{ fontFamily: font.semibold, color: rules.ink }}>Editar</Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" onPress={() => toggle(product)} style={{ minHeight: 44, justifyContent: "center" }}>
-                  <Text style={{ fontFamily: font.semibold, color: rules.ink }}>
-                    {product.is_available ? "Agotar" : "Activar"}
-                  </Text>
-                </Pressable>
+                <EmptyState
+                  title="Aún no hay productos"
+                  message="Registra el primero con foto y precio para empezar a vender."
+                  actionLabel="Registrar primer producto"
+                  onAction={openNew}
+                />
               </View>
-            ))
-          )
+            ) : visible.length === 0 ? (
+              <EmptyState title="Sin coincidencias" message="Prueba otra búsqueda o categoría." />
+            ) : (
+              visible.map((product) => (
+                <View
+                  key={product.id}
+                  style={{
+                    flexDirection: "row",
+                    gap: space[12],
+                    alignItems: "center",
+                    paddingVertical: space[12],
+                    borderBottomWidth: 1,
+                    borderBottomColor: color.line,
+                  }}>
+                  <Avatar
+                    name={product.name}
+                    photoUrl={product.photo_url}
+                    size={56}
+                    recyclingKey={`product-${product.id}`}
+                  />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={[typography.label, { fontFamily: fontFamily.semibold }]} numberOfLines={1}>
+                      {product.name}
+                    </Text>
+                    <Money cents={product.price_cents} size="body" />
+                  </View>
+                  <View style={{ alignItems: "center", gap: 2 }}>
+                    <Switch
+                      accessibilityLabel={
+                        product.is_available ? `Disponible, ${product.name}` : `Agotado, ${product.name}`
+                      }
+                      value={product.is_available}
+                      disabled={togglingId === product.id}
+                      onValueChange={(next) => void toggle(product, next)}
+                      trackColor={{ false: color.line, true: color.okSoft }}
+                      thumbColor={product.is_available ? color.ok : color.muted}
+                    />
+                    <Text style={typography.caption}>{product.is_available ? "Disponible" : "Agotado"}</Text>
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Menú de ${product.name}`}
+                    onPress={() => setMenuFor(product)}
+                    hitSlop={8}
+                    style={{
+                      width: 44,
+                      height: 44,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}>
+                    <Ionicons name="ellipsis-horizontal" size={22} color={color.ink} />
+                  </Pressable>
+                </View>
+              ))
+            )}
+          </>
         ) : null}
+
         {segment === "inventario" ? (
-          <View style={{ gap: 10 }}>
-            <View style={{ flexDirection: "row", gap: 8 }}>
+          <View style={{ gap: space[12] }}>
+            <View style={{ flexDirection: "row", gap: space[8] }}>
               {(["unidad", "caja"] as const).map((item) => (
                 <Pressable
                   key={item}
@@ -217,29 +408,37 @@ export default function ProductsScreen() {
                   style={{
                     flex: 1,
                     minHeight: 44,
-                    borderRadius: 12,
+                    borderRadius: radius.control,
                     alignItems: "center",
                     justifyContent: "center",
-                    backgroundColor: mode === item ? rules.ink : rules.paper,
+                    backgroundColor: mode === item ? color.ink : color.surface,
                   }}>
-                  <Text style={{ fontFamily: font.semibold, color: mode === item ? rules.paper : rules.ink }}>
+                  <Text
+                    style={{
+                      fontFamily: fontFamily.semibold,
+                      color: mode === item ? color.bg : color.ink,
+                    }}>
                     {item === "unidad" ? "Suelto" : "Caja"}
                   </Text>
                 </Pressable>
               ))}
             </View>
-            <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
+            <ScrollView horizontal contentContainerStyle={{ gap: space[8] }}>
               {stalls.map((stall) => (
                 <Pressable
                   key={stall.id}
                   accessibilityRole="button"
                   onPress={() => setStallId(stall.id)}
                   style={{
-                    padding: 10,
-                    borderRadius: 12,
-                    backgroundColor: stall.id === stallId ? rules.ink : rules.paper,
+                    padding: space[12],
+                    borderRadius: radius.control,
+                    backgroundColor: stall.id === stallId ? color.ink : color.surface,
                   }}>
-                  <Text style={{ color: stall.id === stallId ? rules.paper : rules.ink, fontFamily: font.semibold }}>
+                  <Text
+                    style={{
+                      color: stall.id === stallId ? color.bg : color.ink,
+                      fontFamily: fontFamily.semibold,
+                    }}>
                     {stall.name}
                   </Text>
                 </Pressable>
@@ -251,14 +450,14 @@ export default function ProductsScreen() {
                 accessibilityRole="button"
                 onPress={() => setProductId(product.id)}
                 style={{
-                  padding: 12,
-                  borderRadius: 12,
-                  backgroundColor: product.id === productId ? rules.ink : rules.paper,
+                  padding: space[12],
+                  borderRadius: radius.control,
+                  backgroundColor: product.id === productId ? color.ink : color.surface,
                 }}>
                 <Text
                   style={{
-                    color: product.id === productId ? rules.paper : rules.ink,
-                    fontFamily: font.semibold,
+                    color: product.id === productId ? color.bg : color.ink,
+                    fontFamily: fontFamily.semibold,
                   }}>
                   {product.name} · {stockOf(product.id)}
                 </Text>
@@ -267,19 +466,23 @@ export default function ProductsScreen() {
             {mode === "caja" ? (
               <>
                 <Field label="Cajas" keyboardType="number-pad" value={boxes} onChangeText={setBoxes} />
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[8] }}>
                   {BOX_SIZES.map((size) => (
                     <Pressable
                       key={size}
                       accessibilityRole="button"
                       onPress={() => setBoxSize(size)}
                       style={{
-                        paddingHorizontal: 12,
-                        paddingVertical: 8,
-                        borderRadius: 999,
-                        backgroundColor: boxSize === size ? rules.ink : rules.paper,
+                        paddingHorizontal: space[12],
+                        paddingVertical: space[8],
+                        borderRadius: radius.pill,
+                        backgroundColor: boxSize === size ? color.ink : color.surface,
                       }}>
-                      <Text style={{ fontFamily: font.semibold, color: boxSize === size ? rules.paper : rules.ink }}>
+                      <Text
+                        style={{
+                          fontFamily: fontFamily.semibold,
+                          color: boxSize === size ? color.bg : color.ink,
+                        }}>
                         {size === "personalizada" ? "Otra" : size}
                       </Text>
                     </Pressable>
@@ -295,37 +498,119 @@ export default function ProductsScreen() {
             <ActionButton label="Registrar entrada" onPress={enterStock} />
           </View>
         ) : null}
-        {segment === "nuevo" ? (
-          <View style={{ gap: 10 }}>
-            <View style={{ alignItems: "flex-start", gap: 8 }}>
-              <Avatar name={name || "Nuevo"} photoUrl={photo} />
-              <Text style={{ fontFamily: font.medium, color: rules.muted, fontSize: 13 }}>Foto (opcional)</Text>
-              <ActionButton tone="outline" label={photo ? "Cambiar foto" : "Agregar foto"} onPress={pickPhoto} />
-            </View>
-            <Field label="Nombre" value={name} onChangeText={setName} />
-            <Field label="Precio" keyboardType="decimal-pad" value={price} onChangeText={setPrice} />
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              {CATEGORIES.map((item) => (
-                <Pressable
-                  key={item}
-                  accessibilityRole="button"
-                  onPress={() => setCategory(item)}
-                  style={{
-                    paddingHorizontal: 12,
-                    paddingVertical: 8,
-                    borderRadius: 999,
-                    backgroundColor: item === category ? rules.ink : rules.paper,
-                  }}>
-                  <Text style={{ fontFamily: font.semibold, color: item === category ? rules.paper : rules.ink }}>
-                    {item}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-            <ActionButton label={editing ? "Guardar cambios" : "Guardar producto"} onPress={saveProduct} />
-          </View>
-        ) : null}
       </ScrollView>
+
+      <Sheet
+        fullscreen
+        visible={sheetOpen}
+        onClose={closeSheet}
+        title={editing ? "Editar producto" : "Nuevo producto"}
+        accessibilityLabel={editing ? "Editar producto" : "Nuevo producto"}>
+        <View style={{ alignItems: "center", gap: space[12] }}>
+          <Avatar
+            name={name || "Nuevo"}
+            photoUrl={photo}
+            size={160}
+            recyclingKey={editing ? `product-edit-${editing.id}` : "product-new"}
+          />
+          <View style={{ flexDirection: "row", gap: space[8], width: "100%" }}>
+            <View style={{ flex: 1 }}>
+              <ActionButton
+                tone="outline"
+                label="Cámara"
+                onPress={() => void takeCompressedSquarePhoto().then(applyPhoto)}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <ActionButton
+                tone="outline"
+                label="Galería"
+                onPress={() => void pickCompressedSquarePhoto().then(applyPhoto)}
+              />
+            </View>
+          </View>
+        </View>
+        <Field label="Nombre" value={name} onChangeText={setName} autoFocus={!editing} />
+        <Field
+          label="Precio"
+          keyboardType="decimal-pad"
+          value={price}
+          onChangeText={setPrice}
+          placeholder="0.00"
+        />
+        <Text style={typography.caption}>Categoría</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[8] }}>
+          {CATEGORIES.map((item) => {
+            const selected = item === category;
+            return (
+              <Pressable
+                key={item}
+                accessibilityRole="button"
+                accessibilityLabel={`Categoría ${item}`}
+                onPress={() => setCategory(item)}
+                style={{
+                  paddingHorizontal: space[12],
+                  paddingVertical: space[8],
+                  borderRadius: radius.pill,
+                  backgroundColor: selected ? color.ink : color.surface,
+                }}>
+                <Text
+                  style={{
+                    fontFamily: fontFamily.semibold,
+                    color: selected ? color.bg : color.ink,
+                  }}>
+                  {item}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <ActionButton label={editing ? "Guardar cambios" : "Guardar producto"} onPress={saveProduct} />
+      </Sheet>
+
+      <Modal visible={Boolean(menuFor)} transparent animationType="fade" onRequestClose={() => setMenuFor(null)}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Cerrar menú"
+          onPress={() => setMenuFor(null)}
+          style={{ flex: 1, backgroundColor: "rgba(15, 17, 21, 0.36)", justifyContent: "flex-end" }}>
+          <View
+            style={{
+              backgroundColor: color.bg,
+              borderTopLeftRadius: radius.sheet,
+              borderTopRightRadius: radius.sheet,
+              padding: space[16],
+              gap: space[8],
+            }}>
+            <Text style={[typography.caption, { color: color.muted }]}>{menuFor?.name}</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Editar"
+              onPress={() => {
+                if (menuFor) startEdit(menuFor);
+              }}
+              style={{
+                minHeight: 52,
+                borderRadius: radius.control,
+                backgroundColor: color.surface,
+                alignItems: "center",
+                justifyContent: "center",
+                flexDirection: "row",
+                gap: space[8],
+              }}>
+              <Ionicons name="create-outline" size={20} color={color.ink} />
+              <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>Editar</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Cancelar"
+              onPress={() => setMenuFor(null)}
+              style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }}>
+              <Text style={[typography.label, { color: color.muted }]}>Cancelar</Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Modal>
     </Screen>
   );
 }

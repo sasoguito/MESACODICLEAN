@@ -1,0 +1,16 @@
+---
+description: Sistema visual y componentes de UI de MESA.
+globs: apps/web/src/ui/**,apps/web/src/app/**/*.tsx,apps/web/src/components/**
+alwaysApply: false
+---
+# UI de MESA
+
+- Todos los colores, tamaños y espacios salen de `src/ui/theme.ts`. Prohibido hex o números mágicos dentro de pantallas.
+- Un solo botón primario por pantalla/estado. Primario negro 52 px. CoDi naranja #FF6B00 de 56 px, solo para cobrar con CoDi.
+- Zonas táctiles ≥ 48 px. Todo `Pressable` lleva `accessibilityRole` y `accessibilityLabel`.
+- Dinero con el componente `<Money>` (números tabulares, tamaño por prop).
+- Toda pantalla con datos tiene: skeleton al cargar, estado vacío con acción, estado de error con "Reintentar", pull-to-refresh.
+- Respeta safe areas (`react-native-safe-area-context`). Hojas inferiores con padding inferior = inset.
+- Feedback háptico (`expo-haptics`) al agregar producto, cobrar y error.
+- Pantallas de más de ~200 líneas se dividen en componentes dentro de `src/features/<modulo>/`.
+- Nada de texto técnico visible. Banners: máx. 2 líneas.

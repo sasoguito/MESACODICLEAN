@@ -1,0 +1,14 @@
+appId: ${APP_ID}
+---
+- runFlow:
+    when:
+      visible: "Abrir día"
+    commands:
+      - tapOn: "Efectivo inicial"
+      - eraseText
+      - inputText: "0"
+      - tapOn: "Abrir día"
+      - extendedWaitUntil:
+          visible: "Día abierto."
+          timeout: 20000
+          optional: true

@@ -8,9 +8,12 @@ import {
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { SessionProvider, useSession } from "@/auth/session";
-import { rules } from "@/logic/rules";
+import { ServerWakeHost } from "@/features/net/ServerWakeHost";
+import { OfflineSyncHost } from "@/features/sell/OfflineSyncHost";
+import { color } from "@/ui/theme";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -33,7 +36,7 @@ function RootStack() {
     <Stack
       screenOptions={{
         headerShown: false,
-        contentStyle: { backgroundColor: rules.canvas },
+        contentStyle: { backgroundColor: color.bg },
       }}
     />
   );
@@ -41,8 +44,12 @@ function RootStack() {
 
 export default function RootLayout() {
   return (
-    <SessionProvider>
-      <RootStack />
-    </SessionProvider>
+    <SafeAreaProvider>
+      <SessionProvider>
+        <OfflineSyncHost />
+        <RootStack />
+        <ServerWakeHost />
+      </SessionProvider>
+    </SafeAreaProvider>
   );
 }

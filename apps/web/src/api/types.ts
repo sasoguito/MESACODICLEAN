@@ -39,6 +39,8 @@ export type EmployeeOut = {
   is_trusted: boolean;
   code: string;
   status: string;
+  /** Solo viene en el alta (`EmployeeCreatedOut`); no en listados. */
+  invite_url?: string | null;
 };
 
 export type AuthResponse = {
@@ -163,6 +165,8 @@ export type CashCutOut = {
   day_session_id: string;
   stall_id: string;
   expected_cash_cents: number;
+  expected_codi_cents?: number;
+  expected_card_cents?: number;
   counted_cash_cents: number;
   difference_cents: number;
   result: string;
@@ -176,6 +180,7 @@ export type PaymentIntentOut = {
   amount_cents: number;
   qr_string: string;
   qr_image_base64: string | null;
+  expires_at?: string | null;
   sale_status?: string | null;
   paid_at?: string | null;
 };
@@ -191,6 +196,9 @@ export type ReportSummaryOut = {
     sales_count: number;
     cash_cents: number;
     codi_cents: number;
+    card_cents?: number;
+    por_conciliar_cents?: number;
+    por_conciliar_count?: number;
   };
   expenses: { total_cents: number; count: number };
   waste: { units: number; total_cents: number };

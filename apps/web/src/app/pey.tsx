@@ -1,11 +1,16 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Image, Linking, Pressable, ScrollView, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import type { PaymentIntentOut, PeyOnboardingStatus } from "@/api/types";
-import { rules } from "@/logic/rules";
-import { ActionButton, BackButton, Banner, Field, Screen, Title, font } from "@/ui/ui";
+import { Toast } from "@/ui/Toast";
+import { WizardProgress } from "@/ui/WizardProgress";
+import { ActionButton, BackButton, Banner, Field, Screen, Title } from "@/ui/ui";
+import { color, fontFamily, radius, space, type as typography } from "@/ui/theme";
+
+const TOTAL_STEPS = 5;
 
 export default function PeyWizardScreen() {
   const [status, setStatus] = useState<PeyOnboardingStatus | null>(null);
@@ -41,6 +46,22 @@ export default function PeyWizardScreen() {
 
   useFocusEffect(load);
 
+  function goBack() {
+    if (step > 0) {
+      setError("");
+      setStep((current) => current - 1);
+      return;
+    }
+    if (router.canGoBack()) router.back();
+    else router.replace("/cuenta");
+  }
+
+  async function refreshStatus() {
+    const next = await mesa.onboarding();
+    setStatus(next);
+    return next;
+  }
+
   async function saveKey() {
     if (apiKey.trim().length < 8) return setError("La API key necesita al menos 8 caracteres.");
     setError("");
@@ -48,7 +69,7 @@ export default function PeyWizardScreen() {
       await mesa.savePeyKey(apiKey.trim());
       setApiKey("");
       setNotice("API key guardada.");
-      setStatus(await mesa.onboarding());
+      await refreshStatus();
       setStep(1);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo guardar la API key.");
@@ -64,7 +85,7 @@ export default function PeyWizardScreen() {
     try {
       await mesa.saveClabe({ alias: alias.trim(), name: holder.trim(), clabe: digits, entity });
       setNotice("CLABE guardada. MESA no toca el dinero.");
-      setStatus(await mesa.onboarding());
+      await refreshStatus();
       setStep(2);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo guardar la CLABE.");
@@ -78,7 +99,7 @@ export default function PeyWizardScreen() {
       await mesa.saveWebhookSecret(webhookSecret.trim());
       setWebhookSecret("");
       setNotice("Webhook configurado.");
-      setStatus(await mesa.onboarding());
+      await refreshStatus();
       setStep(3);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo guardar el webhook.");
@@ -91,7 +112,7 @@ export default function PeyWizardScreen() {
       const created = await mesa.peyTest001();
       setIntent(created);
       setNotice("QR de $0.01 listo. Paga desde tu banca y verifica.");
-      setStatus(await mesa.onboarding());
+      await refreshStatus();
       setStep(4);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo crear la prueba de $0.01.");
@@ -105,7 +126,7 @@ export default function PeyWizardScreen() {
       const checked = await mesa.verifyIntent(intent.id);
       setIntent(checked);
       setNotice(checked.status === "paid" || checked.paid_at ? "Prueba pagada." : `Estado: ${checked.status}`);
-      setStatus(await mesa.onboarding());
+      await refreshStatus();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo verificar el pago.");
     }
@@ -117,63 +138,163 @@ export default function PeyWizardScreen() {
       : `data:image/png;base64,${intent.qr_image_base64}`
     : null;
 
+  const missingClabe = Boolean(status && !status.pey.clabe_configured);
+  const missingWebhook = Boolean(status && !status.pey.webhook_configured);
+  const guideSteps =
+    status?.steps?.length === TOTAL_STEPS
+      ? status.steps
+      : [
+          { key: "api", title: "API key", description: "", status: "pending", action: null },
+          { key: "clabe", title: "CLABE", description: "", status: "pending", action: null },
+          { key: "webhook", title: "Webhook", description: "", status: "pending", action: null },
+          { key: "test", title: "Prueba $0.01", description: "", status: "pending", action: null },
+          { key: "done", title: "Listo", description: "", status: "pending", action: null },
+        ];
+
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, maxWidth: 480, width: "100%", alignSelf: "center" }}>
-        <BackButton fallback="/cuenta" />
+      <ScrollView
+        contentContainerStyle={{
+          padding: space[16],
+          gap: space[12],
+          maxWidth: 480,
+          width: "100%",
+          alignSelf: "center",
+        }}
+        keyboardShouldPersistTaps="handled">
+        <BackButton onPress={goBack} fallback="/cuenta" />
         <Title>Asistente Pey</Title>
-        <Text style={{ fontFamily: font.medium, color: rules.muted }}>
-          {status?.state_label ?? "Conecta CoDi a tu cuenta"} · paso {step + 1} de 5
-        </Text>
+        <WizardProgress
+          step={step}
+          total={TOTAL_STEPS}
+          label={`${status?.state_label ?? "Conecta CoDi"} · paso ${step + 1} de ${TOTAL_STEPS}`}
+        />
+
         {status?.message ? <Banner text={status.message} /> : null}
+        {missingClabe && step >= 1 ? (
+          <Banner
+            tone="error"
+            text="Falta la CLABE. Sin ella Pey no puede depositar los cobros CoDi en tu cuenta."
+          />
+        ) : null}
+        {missingWebhook && step >= 2 ? (
+          <Banner
+            tone="error"
+            text="Falta el secreto del webhook. Sin él no llega la confirmación automática de pago."
+          />
+        ) : null}
         {error ? <Banner tone="error" text={error} /> : null}
-        {notice ? <Banner tone="ok" text={notice} /> : null}
-        {status?.steps.map((item, index) => (
-          <Pressable
-            key={item.key}
-            accessibilityRole="button"
-            onPress={() => setStep(index)}
-            style={{
-              padding: 12,
-              borderRadius: rules.radius,
-              backgroundColor: step === index ? rules.ink : rules.paper,
-              borderWidth: 1,
-              borderColor: rules.line,
-            }}>
-            <Text style={{ fontFamily: font.semibold, color: step === index ? rules.paper : rules.ink }}>
-              {item.title}
-            </Text>
-            <Text style={{ fontFamily: font.regular, color: step === index ? "#D0D5DD" : rules.muted }}>
-              {item.description}
-            </Text>
-          </Pressable>
-        ))}
+        {notice ? <Toast message={notice} onDismiss={() => setNotice("")} /> : null}
+
+        <View style={{ gap: space[8] }}>
+          {guideSteps.map((item, index) => {
+            const done = item.status === "done" || (status?.steps[index]?.status === "done");
+            const active = step === index;
+            return (
+              <Pressable
+                key={item.key}
+                accessibilityRole="button"
+                accessibilityLabel={`${item.title}${done ? ", listo" : ""}`}
+                onPress={() => {
+                  setError("");
+                  setStep(index);
+                }}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: space[12],
+                  paddingVertical: space[8],
+                  paddingHorizontal: space[4],
+                  borderBottomWidth: 1,
+                  borderBottomColor: color.line,
+                }}>
+                <View
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: radius.pill,
+                    backgroundColor: done ? color.okSoft : active ? color.ink : color.surface,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}>
+                  {done ? (
+                    <Ionicons name="checkmark" size={16} color={color.ok} />
+                  ) : (
+                    <Text
+                      style={[
+                        typography.caption,
+                        { color: active ? color.bg : color.muted, fontFamily: fontFamily.semibold },
+                      ]}>
+                      {index + 1}
+                    </Text>
+                  )}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[
+                      typography.label,
+                      {
+                        fontFamily: fontFamily.semibold,
+                        color: done ? color.muted : color.ink,
+                        textDecorationLine: done ? "line-through" : "none",
+                      },
+                    ]}>
+                    {item.title}
+                  </Text>
+                  {item.description ? (
+                    <Text style={[typography.caption, { color: color.muted }]} numberOfLines={2}>
+                      {item.description}
+                    </Text>
+                  ) : null}
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+
         {step === 0 ? (
-          <View style={{ gap: 10 }}>
-            <ActionButton
-              tone="outline"
-              label="Abrir portal de desarrolladores"
-              onPress={async () => {
-                if (status) await Linking.openURL(status.portal_developers_url);
+          <View style={{ gap: space[12] }}>
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel="Abrir portal de desarrolladores"
+              onPress={() => {
+                if (status) void Linking.openURL(status.portal_developers_url);
               }}
-            />
+              style={{ minHeight: 44, justifyContent: "center" }}>
+              <Text style={[typography.body, { color: color.codi, fontFamily: fontFamily.semibold }]}>
+                Abrir portal de desarrolladores
+              </Text>
+            </Pressable>
             <Field label="API key de Pey" autoCapitalize="none" value={apiKey} onChangeText={setApiKey} />
             <ActionButton label="Guardar API key" onPress={saveKey} />
           </View>
         ) : null}
+
         {step === 1 ? (
-          <View style={{ gap: 10 }}>
-            <ActionButton
-              tone="outline"
-              label="Abrir portal financiero"
-              onPress={async () => {
-                if (status) await Linking.openURL(status.portal_finance_url);
+          <View style={{ gap: space[12] }}>
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel="Abrir portal financiero"
+              onPress={() => {
+                if (status) void Linking.openURL(status.portal_finance_url);
               }}
-            />
+              style={{ minHeight: 44, justifyContent: "center" }}>
+              <Text style={[typography.body, { color: color.codi, fontFamily: fontFamily.semibold }]}>
+                Abrir portal financiero
+              </Text>
+            </Pressable>
+            {!status?.pey.clabe_configured ? (
+              <Banner text="Pega tu CLABE de 18 dígitos. El dinero llega a esa cuenta, no a MESA." />
+            ) : (
+              <Banner
+                tone="ok"
+                text={`CLABE lista${status.pey.clabe_last4 ? ` ···${status.pey.clabe_last4}` : status.pey.clabe_masked ? ` ${status.pey.clabe_masked}` : ""}.`}
+              />
+            )}
             <Field label="Alias" value={alias} onChangeText={setAlias} />
             <Field label="Titular" value={holder} onChangeText={setHolder} />
             <Field label="CLABE" keyboardType="number-pad" value={clabe} onChangeText={setClabe} />
-            <View style={{ flexDirection: "row", gap: 10 }}>
+            <View style={{ flexDirection: "row", gap: space[8] }}>
               {(["PERSON", "BUSINESS"] as const).map((item) => (
                 <Pressable
                   key={item}
@@ -182,12 +303,16 @@ export default function PeyWizardScreen() {
                   style={{
                     flex: 1,
                     minHeight: 44,
-                    borderRadius: 12,
+                    borderRadius: radius.control,
                     alignItems: "center",
                     justifyContent: "center",
-                    backgroundColor: entity === item ? rules.ink : rules.paper,
+                    backgroundColor: entity === item ? color.ink : color.surface,
                   }}>
-                  <Text style={{ fontFamily: font.semibold, color: entity === item ? rules.paper : rules.ink }}>
+                  <Text
+                    style={{
+                      fontFamily: fontFamily.semibold,
+                      color: entity === item ? color.bg : color.ink,
+                    }}>
                     {item === "PERSON" ? "Persona" : "Negocio"}
                   </Text>
                 </Pressable>
@@ -196,9 +321,17 @@ export default function PeyWizardScreen() {
             <ActionButton label="Guardar CLABE" onPress={saveBank} />
           </View>
         ) : null}
+
         {step === 2 ? (
-          <View style={{ gap: 10 }}>
-            <Banner text="Pega el secreto del webhook de Pey. Sin eso no llega la confirmación automática." />
+          <View style={{ gap: space[12] }}>
+            {missingWebhook ? (
+              <Banner
+                tone="error"
+                text="Sin el secreto del webhook, los pagos CoDi quedan por conciliar a mano."
+              />
+            ) : (
+              <Banner tone="ok" text="Webhook configurado." />
+            )}
             <Field
               label="Webhook secret"
               autoCapitalize="none"
@@ -208,19 +341,31 @@ export default function PeyWizardScreen() {
             <ActionButton label="Guardar webhook" onPress={saveWebhook} />
           </View>
         ) : null}
-        {step === 3 || step === 4 ? (
-          <View style={{ gap: 10 }}>
+
+        {step === 3 ? (
+          <View style={{ gap: space[12] }}>
+            <Banner text="Genera un cobro de $0.01 MXN para comprobar que Pey responde." />
             <ActionButton tone="codi" label="Generar cobro de prueba $0.01" onPress={testPenny} />
+          </View>
+        ) : null}
+
+        {step === 4 ? (
+          <View style={{ gap: space[12] }}>
             {intent ? (
-              <View style={{ alignItems: "center", gap: 8 }}>
-                {qr ? <Image source={{ uri: qr }} style={{ width: 180, height: 180 }} /> : null}
-                <Text selectable style={{ fontFamily: font.regular }}>
+              <View style={{ alignItems: "center", gap: space[8] }}>
+                {qr ? <Image source={{ uri: qr }} style={{ width: 240, height: 240 }} /> : null}
+                <Text selectable style={typography.caption}>
                   {intent.qr_string}
                 </Text>
-                <ActionButton label="Ya pagué, verificar" onPress={verify} />
               </View>
-            ) : null}
-            <ActionButton tone="outline" label="Volver a Cuenta" onPress={() => router.replace("/cuenta")} />
+            ) : (
+              <Banner text="Primero genera el cobro de prueba en el paso anterior." />
+            )}
+            {intent ? (
+              <ActionButton label="Ya pagué, verificar" onPress={verify} />
+            ) : (
+              <ActionButton tone="codi" label="Generar cobro de prueba $0.01" onPress={testPenny} />
+            )}
           </View>
         ) : null}
       </ScrollView>

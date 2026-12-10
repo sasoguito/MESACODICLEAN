@@ -1,15 +1,22 @@
+import { color, radius, size } from "../ui/theme.ts";
+
+/**
+ * Constantes de producto + aliases de tokens.
+ * Colores/radios viven en `src/ui/theme.ts`; aquí se reexportan para no romper pantallas.
+ */
 export const rules = {
   guideZeroProducts: "Registrar primer producto",
   guideHasProducts: "Hacer primera venta",
-  cobrarHeight: 52,
-  codiHeight: 56,
-  codiColor: "#FF6B00",
-  ink: "#111111",
-  canvas: "#F3F4F6",
-  paper: "#FFFFFF",
-  muted: "#667085",
-  line: "#E6E8EB",
-  soft: "#ECEEF1",
-  radius: 14,
+  cobrarHeight: size.cobrarHeight,
+  codiHeight: size.codiHeight,
+  codiColor: color.codi,
+  ink: color.ink,
+  /** Fondo de pantalla: blanco (antes gris #F3F4F6). */
+  canvas: color.bg,
+  paper: color.bg,
+  muted: color.muted,
+  line: color.line,
+  soft: color.surface,
+  radius: radius.control,
   cashQuick: [50, 100, 200, 500] as const,
 } as const;

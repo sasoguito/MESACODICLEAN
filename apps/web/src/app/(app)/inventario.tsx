@@ -1,12 +1,13 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import { BOX_SIZES, WASTE_REASONS, type ProductOut, type StallOut, type StockLevelOut } from "@/api/types";
 import { useSession } from "@/auth/session";
 import { formatCents, pesosToCents } from "@/logic/money";
 import { rules } from "@/logic/rules";
+import { Toast } from "@/ui/Toast";
 import { ActionButton, Banner, Field, Screen, Segments, Title, font } from "@/ui/ui";
 
 type Segment = "entrada" | "merma" | "gasto";
@@ -28,31 +29,52 @@ export default function InventoryScreen() {
   const [expenseAmount, setExpenseAmount] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
 
   const canMerchandise = profile?.user.role === "owner" || profile?.employee?.can_log_merchandise;
   const canWaste = profile?.user.role === "owner" || profile?.employee?.can_log_waste_expense;
 
+  const fetchLists = useCallback(async () => {
+    const [productList, stallList, stockList] = await Promise.all([
+      mesa.products(),
+      mesa.stalls(),
+      mesa.stock(),
+    ]);
+    setProducts(productList);
+    const active = stallList.filter((stall) => stall.is_active);
+    setStalls(active);
+    setStock(stockList);
+    setStallId((current) => current ?? profile?.employee?.default_stall_id ?? active[0]?.id ?? null);
+    setProductId((current) => current ?? productList[0]?.id ?? null);
+  }, [profile?.employee?.default_stall_id]);
+
   const load = useCallback(() => {
     let alive = true;
-    Promise.all([mesa.products(), mesa.stalls(), mesa.stock()])
-      .then(([productList, stallList, stockList]) => {
-        if (!alive) return;
-        setProducts(productList);
-        const active = stallList.filter((stall) => stall.is_active);
-        setStalls(active);
-        setStock(stockList);
-        setStallId((current) => current ?? profile?.employee?.default_stall_id ?? active[0]?.id ?? null);
-        setProductId((current) => current ?? productList[0]?.id ?? null);
-      })
+    void fetchLists()
       .catch((err: unknown) => {
         if (alive) setError(err instanceof ApiError ? err.message : "No se pudo cargar el inventario.");
+      })
+      .finally(() => {
+        if (alive) setRefreshing(false);
       });
     return () => {
       alive = false;
     };
-  }, [profile?.employee?.default_stall_id]);
+  }, [fetchLists]);
 
   useFocusEffect(load);
+
+  async function onRefresh() {
+    setRefreshing(true);
+    setError("");
+    try {
+      await fetchLists();
+    } catch (err: unknown) {
+      setError(err instanceof ApiError ? err.message : "No se pudo cargar el inventario.");
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   const stockOf = (product: string) =>
     stock.filter((item) => item.product_id === product).reduce((sum, item) => sum + item.quantity, 0);
@@ -120,7 +142,10 @@ export default function InventoryScreen() {
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={{ padding: 16, gap: 12 }}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}>
         <Title>Inventario</Title>
         <Segments
           value={segment}
@@ -132,7 +157,7 @@ export default function InventoryScreen() {
           ]}
         />
         {error ? <Banner tone="error" text={error} /> : null}
-        {notice ? <Banner tone="ok" text={notice} /> : null}
+        {notice ? <Toast message={notice} onDismiss={() => setNotice("")} /> : null}
         <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
           {stalls.map((stall) => (
             <Pressable

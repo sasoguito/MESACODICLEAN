@@ -5,12 +5,18 @@
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.3",
     "@expo/ui": "~58.1.1",
+    "@expo/vector-icons": "^15.1.1",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native-community/netinfo": "12.0.1",
     "expo": "~58.1.2",
+    "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.16",
     "expo-device": "~58.0.5",
     "expo-font": "~58.0.12",
     "expo-glass-effect": "~58.0.6",
+    "expo-haptics": "~58.0.8",
     "expo-image": "~58.0.19",
+    "expo-image-manipulator": "~58.0.16",
     "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.17",
     "expo-router": "~58.0.35",
@@ -32,6 +38,8 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~58.0.4",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -40,7 +48,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test src/logic/behavior.test.ts src/logic/avatarTone.test.ts src/logic/image.test.ts src/logic/salesPeriod.test.ts src/logic/employeeCode.test.ts src/api/networkPolicy.test.ts src/api/errorCopy.test.ts src/features/sell/saleFlowReducer.test.ts src/features/sell/offlineQueue.test.ts src/ui/theme.test.ts src/ui/contrast.test.ts src/ui/layoutBreakpoints.test.ts"
   },
   "private": true
 }
