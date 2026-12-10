@@ -194,6 +194,9 @@ export type ReportSummaryOut = {
     sales_count: number;
     cash_cents: number;
     codi_cents: number;
+    card_cents?: number;
+    por_conciliar_cents?: number;
+    por_conciliar_count?: number;
   };
   expenses: { total_cents: number; count: number };
   waste: { units: number; total_cents: number };
