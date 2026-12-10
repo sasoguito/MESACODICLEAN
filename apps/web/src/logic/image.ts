@@ -52,30 +52,14 @@ export type PickPhotoResult =
   | { ok: true; dataUrl: string }
   | { ok: false; reason: "permission" | "cancel" | "too_heavy" | "failed"; message: string };
 
-/** Galería con recorte 1:1, JPEG 0.6 y tope de 40k caracteres en el data-URL. */
-export async function pickCompressedSquarePhoto(): Promise<PickPhotoResult> {
-  const ImagePicker = await import("expo-image-picker");
-  const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!permission.granted) {
-    return { ok: false, reason: "permission", message: "Activa el permiso de fotos." };
-  }
-
-  const picked = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ["images"],
-    allowsEditing: true,
-    aspect: [1, 1],
-    quality: 1,
-    base64: false,
-  });
-  if (picked.canceled) {
-    return { ok: false, reason: "cancel", message: "" };
-  }
-
-  const asset = picked.assets[0];
+async function finishPickedAsset(asset: {
+  uri?: string;
+  width?: number;
+  height?: number;
+}): Promise<PickPhotoResult> {
   if (!asset?.uri) {
     return { ok: false, reason: "failed", message: "No se pudo leer la imagen." };
   }
-
   try {
     const dataUrl = await compressImageToDataUrl(
       asset.uri,
@@ -97,4 +81,46 @@ export async function pickCompressedSquarePhoto(): Promise<PickPhotoResult> {
       message: error instanceof Error ? error.message : "No se pudo preparar la foto.",
     };
   }
+}
+
+/** Galería con recorte 1:1, JPEG 0.6 y tope de 40k caracteres en el data-URL. */
+export async function pickCompressedSquarePhoto(): Promise<PickPhotoResult> {
+  const ImagePicker = await import("expo-image-picker");
+  const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (!permission.granted) {
+    return { ok: false, reason: "permission", message: "Activa el permiso de fotos." };
+  }
+
+  const picked = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ["images"],
+    allowsEditing: true,
+    aspect: [1, 1],
+    quality: 1,
+    base64: false,
+  });
+  if (picked.canceled) {
+    return { ok: false, reason: "cancel", message: "" };
+  }
+  return finishPickedAsset(picked.assets[0] ?? {});
+}
+
+/** Cámara con recorte 1:1 y la misma compresión que la galería. */
+export async function takeCompressedSquarePhoto(): Promise<PickPhotoResult> {
+  const ImagePicker = await import("expo-image-picker");
+  const permission = await ImagePicker.requestCameraPermissionsAsync();
+  if (!permission.granted) {
+    return { ok: false, reason: "permission", message: "Activa el permiso de cámara." };
+  }
+
+  const picked = await ImagePicker.launchCameraAsync({
+    mediaTypes: ["images"],
+    allowsEditing: true,
+    aspect: [1, 1],
+    quality: 1,
+    base64: false,
+  });
+  if (picked.canceled) {
+    return { ok: false, reason: "cancel", message: "" };
+  }
+  return finishPickedAsset(picked.assets[0] ?? {});
 }

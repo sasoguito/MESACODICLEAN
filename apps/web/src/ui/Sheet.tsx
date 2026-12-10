@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Modal, Pressable, ScrollView, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { color, radius, shadow, space, type as typography } from "@/ui/theme";
+import { color, fontFamily, radius, shadow, space, type as typography } from "@/ui/theme";
 
 export function Sheet({
   visible,
@@ -11,6 +11,7 @@ export function Sheet({
   children,
   accessibilityLabel,
   style,
+  fullscreen = false,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -18,8 +19,60 @@ export function Sheet({
   children: ReactNode;
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
+  /** Pantalla completa (alta/edición). Por defecto hoja inferior. */
+  fullscreen?: boolean;
 }) {
   const insets = useSafeAreaInsets();
+
+  if (fullscreen) {
+    return (
+      <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
+        <View
+          accessibilityLabel={accessibilityLabel ?? title ?? "Hoja"}
+          style={[
+            {
+              flex: 1,
+              backgroundColor: color.bg,
+              paddingTop: Math.max(insets.top, space[12]),
+              paddingBottom: Math.max(insets.bottom, space[16]),
+            },
+            style,
+          ]}>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              paddingHorizontal: space[16],
+              marginBottom: space[12],
+              minHeight: 44,
+            }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Cerrar"
+              onPress={onClose}
+              style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: space[4] }}>
+              <Text style={[typography.body, { fontFamily: fontFamily.semibold }]}>Cerrar</Text>
+            </Pressable>
+            {title ? (
+              <Text style={[typography.h2, { flex: 1, textAlign: "center" }]} numberOfLines={1}>
+                {title}
+              </Text>
+            ) : (
+              <View style={{ flex: 1 }} />
+            )}
+            <View style={{ width: 64 }} />
+          </View>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ gap: space[16], paddingHorizontal: space[16], paddingBottom: space[32] }}>
+            {children}
+          </ScrollView>
+        </View>
+      </Modal>
+    );
+  }
+
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(15, 17, 21, 0.36)" }}>
