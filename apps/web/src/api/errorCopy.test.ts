@@ -18,3 +18,18 @@ test("códigos técnicos desconocidos no se muestran crudos", () => {
 test("frases legibles del servidor se conservan", () => {
   assert.equal(translateApiDetail("La CLABE debe tener 18 dígitos.", 422), "La CLABE debe tener 18 dígitos.");
 });
+
+test("COPY traduce bloqueos al eliminar producto", () => {
+  assert.equal(
+    translateApiDetail("PRODUCT_HAS_SALES", 409),
+    "Este producto tiene ventas. No se puede eliminar; márcalo agotado.",
+  );
+  assert.equal(
+    translateApiDetail("PRODUCT_IN_USE", 409),
+    "Este producto está en uso. No se puede eliminar; márcalo agotado.",
+  );
+  assert.equal(
+    translateApiDetail("CANNOT_DELETE_PRODUCT", 409),
+    "No se pudo eliminar el producto. Prueba marcarlo agotado.",
+  );
+});

@@ -14,7 +14,7 @@ import { Money } from "@/ui/Money";
 import { Sheet } from "@/ui/Sheet";
 import { SkeletonList } from "@/ui/SkeletonList";
 import { Toast } from "@/ui/Toast";
-import { ActionButton, Avatar, Field, Screen, Segments, Title } from "@/ui/ui";
+import { ActionButton, Avatar, Banner, Field, Screen, Segments, Title } from "@/ui/ui";
 import { color, fontFamily, radius, space, type as typography } from "@/ui/theme";
 
 type Segment = "catalogo" | "inventario";
@@ -43,6 +43,9 @@ export default function ProductsScreen() {
   const [mode, setMode] = useState<"unidad" | "caja">("unidad");
   const [editing, setEditing] = useState<ProductOut | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleting, setDeleting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -161,7 +164,48 @@ export default function ProductsScreen() {
 
   function closeSheet() {
     setSheetOpen(false);
+    setConfirmDelete(false);
+    setDeleteError("");
     resetForm();
+  }
+
+  async function removeProduct() {
+    if (!editing || deleting) return;
+    setDeleting(true);
+    setDeleteError("");
+    setError("");
+    const target = editing;
+    try {
+      await mesa.deleteProduct(target.id);
+      setProducts((list) => list.filter((item) => item.id !== target.id));
+      setNotice("Producto eliminado");
+      void hapticSuccess();
+      closeSheet();
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : "No se pudo eliminar el producto.";
+      setDeleteError(message);
+      void hapticError();
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  async function markEditingSoldOut() {
+    if (!editing || deleting) return;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      const updated = await mesa.markSoldOut(editing.id);
+      setProducts(await mesa.products());
+      setNotice(`${updated.name} está agotado.`);
+      void hapticLight();
+      closeSheet();
+    } catch (err) {
+      setDeleteError(err instanceof ApiError ? err.message : "No se pudo marcar agotado.");
+      void hapticError();
+    } finally {
+      setDeleting(false);
+    }
   }
 
   async function saveProduct() {
@@ -566,6 +610,65 @@ export default function ProductsScreen() {
           })}
         </View>
         <ActionButton label={editing ? "Guardar cambios" : "Guardar producto"} onPress={saveProduct} />
+        {editing ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Eliminar producto"
+            disabled={deleting}
+            onPress={() => {
+              setDeleteError("");
+              setConfirmDelete(true);
+            }}
+            style={{
+              minHeight: 48,
+              alignItems: "center",
+              justifyContent: "center",
+              marginTop: space[8],
+              opacity: deleting ? 0.55 : 1,
+            }}>
+            <Text style={[typography.label, { color: color.danger, fontFamily: fontFamily.semibold }]}>
+              Eliminar producto
+            </Text>
+          </Pressable>
+        ) : null}
+      </Sheet>
+
+      <Sheet
+        visible={confirmDelete && Boolean(editing)}
+        onClose={() => {
+          if (deleting) return;
+          setConfirmDelete(false);
+          setDeleteError("");
+        }}
+        title="Eliminar producto"
+        accessibilityLabel="Confirmar eliminar producto">
+        <Text style={typography.body}>
+          ¿Eliminar {editing?.name}? Las ventas anteriores se conservan. No se puede deshacer.
+        </Text>
+        {deleteError ? <Banner tone="error" text={deleteError} /> : null}
+        <ActionButton
+          tone="danger"
+          label="Eliminar"
+          disabled={deleting}
+          onPress={removeProduct}
+        />
+        {deleteError ? (
+          <ActionButton
+            tone="outline"
+            label="Marcar agotado"
+            disabled={deleting}
+            onPress={markEditingSoldOut}
+          />
+        ) : null}
+        <ActionButton
+          tone="outline"
+          label="Cancelar"
+          disabled={deleting}
+          onPress={() => {
+            setConfirmDelete(false);
+            setDeleteError("");
+          }}
+        />
       </Sheet>
 
       <Modal visible={Boolean(menuFor)} transparent animationType="fade" onRequestClose={() => setMenuFor(null)}>

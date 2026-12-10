@@ -75,21 +75,33 @@ export function Banner({ text, tone = "info" }: { text: string; tone?: "info" | 
 export function Field({
   label,
   optional,
+  right,
   ...props
-}: TextInputProps & { label: string; optional?: boolean }) {
+}: TextInputProps & { label: string; optional?: boolean; right?: ReactNode }) {
+  const input = (
+    <TextInput
+      accessibilityLabel={label}
+      placeholderTextColor={color.muted}
+      style={right ? styles.inputBare : styles.input}
+      maxFontSizeMultiplier={2}
+      {...props}
+    />
+  );
+
   return (
     <View style={styles.field}>
       <Text style={styles.label}>
         {label}
         {optional ? " (opcional)" : ""}
       </Text>
-      <TextInput
-        accessibilityLabel={label}
-        placeholderTextColor={color.muted}
-        style={styles.input}
-        maxFontSizeMultiplier={2}
-        {...props}
-      />
+      {right ? (
+        <View style={styles.inputRow}>
+          {input}
+          <View style={styles.inputRight}>{right}</View>
+        </View>
+      ) : (
+        input
+      )}
     </View>
   );
 }
@@ -235,6 +247,31 @@ const styles = StyleSheet.create({
     fontFamily: fontFamily.regular,
     fontSize: 16,
     color: color.ink,
+  },
+  inputRow: {
+    height: size.controlHeight,
+    borderRadius: radius.control,
+    borderWidth: 1,
+    borderColor: color.line,
+    backgroundColor: color.bg,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingLeft: space[12],
+    paddingRight: space[4],
+  },
+  inputBare: {
+    flex: 1,
+    height: size.controlHeight,
+    paddingHorizontal: 0,
+    fontFamily: fontFamily.regular,
+    fontSize: 16,
+    color: color.ink,
+  },
+  inputRight: {
+    minWidth: size.iconButton,
+    minHeight: size.iconButton,
+    alignItems: "center",
+    justifyContent: "center",
   },
   button: {
     height: size.cobrarHeight,

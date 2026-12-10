@@ -320,6 +320,10 @@ export const mesa = {
       api<ProductOut>(`/api/v1/products/${id}`),
     );
   },
+  /** Baja de producto (DELETE → 204, operationId deactivate_product). */
+  deleteProduct(id: string) {
+    return api<void>(`/api/v1/products/${id}`, "DELETE");
+  },
   stock(stallId?: string) {
     const query = stallId ? `?stall_id=${stallId}` : "";
     return api<StockLevelOut[]>(`/api/v1/stock${query}`);
