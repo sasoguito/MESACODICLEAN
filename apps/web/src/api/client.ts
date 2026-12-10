@@ -50,6 +50,24 @@ let accessToken: string | null = null;
 let refreshToken: string | null = null;
 let refreshPromise: Promise<"ok" | "unauthorized" | "transient"> | null = null;
 let authFailureHandler: (() => void) | null = null;
+let apiSuccessListener: (() => void) | null = null;
+
+/** Tras un GET/POST exitoso (p. ej. para vaciar la cola offline). No se dispara en /sales/sync. */
+export function setApiSuccessListener(listener: (() => void) | null) {
+  apiSuccessListener = listener;
+}
+
+function notifyApiSuccess(path: string) {
+  if (!apiSuccessListener) return;
+  if (path.includes("/sales/sync") || path.includes("/healthz")) return;
+  queueMicrotask(() => {
+    try {
+      apiSuccessListener?.();
+    } catch {
+      // listeners no deben tumbar el request
+    }
+  });
+}
 
 export function setTokens(access: string | null, refresh: string | null) {
   accessToken = access;
@@ -93,12 +111,16 @@ async function raw<T>(path: string, method: string, body?: unknown, auth = true)
   } catch {
     throw new ApiError(0, "RED", "Sin conexión con MESA.");
   }
-  if (response.status === 204) return undefined as T;
+  if (response.status === 204) {
+    notifyApiSuccess(path);
+    return undefined as T;
+  }
   const payload = (await response.json().catch(() => null)) as { detail?: unknown } | null;
   if (!response.ok) {
     const parsed = messageFromDetail(payload?.detail, response.status);
     throw new ApiError(response.status, parsed.code, parsed.message);
   }
+  notifyApiSuccess(path);
   return payload as T;
 }
 

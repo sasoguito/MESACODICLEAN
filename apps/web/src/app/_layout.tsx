@@ -10,6 +10,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 
 import { SessionProvider, useSession } from "@/auth/session";
+import { OfflineSyncHost } from "@/features/sell/OfflineSyncHost";
 import { rules } from "@/logic/rules";
 
 SplashScreen.preventAutoHideAsync();
@@ -42,6 +43,7 @@ function RootStack() {
 export default function RootLayout() {
   return (
     <SessionProvider>
+      <OfflineSyncHost />
       <RootStack />
     </SessionProvider>
   );

@@ -1,6 +1,6 @@
 import * as Haptics from "expo-haptics";
-import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { router, useFocusEffect, type Href } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
@@ -14,8 +14,13 @@ import { PaySheet } from "@/features/sell/PaySheet";
 import { ProductGrid } from "@/features/sell/ProductGrid";
 import { SaleDone } from "@/features/sell/SaleDone";
 import { useSaleFlow } from "@/features/sell/useSaleFlow";
+import { queueTotals } from "@/features/sell/offlineQueue";
+import {
+  enqueueOfflineSaleForBusiness,
+  subscribeOfflineQueue,
+  syncOfflineQueue,
+} from "@/features/sell/offlineSync";
 import { canSell } from "@/logic/guide";
-import { enqueueOfflineSale, loadOfflineSales, replaceOfflineSales } from "@/logic/offline";
 import { formatCents, isDayOpen, pesosToCents } from "@/logic/money";
 import { rules } from "@/logic/rules";
 import { ActionButton, Banner, Field, Screen, Title, font } from "@/ui/ui";
@@ -38,21 +43,18 @@ export default function SellScreen() {
     ? canSell(profile.user.role, profile.business.mode, profile.employee?.can_sell ?? true)
     : false;
 
+  const businessId = profile?.business.id;
+
+  useEffect(() => {
+    return subscribeOfflineQueue((snapshot) => {
+      setQueued(queueTotals(snapshot).total);
+    });
+  }, []);
+
   const refreshQueue = useCallback(async () => {
-    const pending = await loadOfflineSales();
-    setQueued(pending.length);
-    if (pending.length === 0) return;
     try {
-      const synced = await mesa.syncSales(pending);
-      const keep: SaleCreateRequest[] = [];
-      let created = 0;
-      synced.results.forEach((result, index) => {
-        if (result.status === "error") keep.push(pending[index]!);
-        else created += 1;
-      });
-      await replaceOfflineSales(keep);
-      setQueued(keep.length);
-      if (created > 0) setNotice(`Se sincronizaron ${created} ventas offline.`);
+      const next = await syncOfflineQueue();
+      if (next) setQueued(queueTotals(next).total);
     } catch {
       // keep queue until the network returns
     }
@@ -152,8 +154,12 @@ export default function SellScreen() {
           if (!day) throw err;
           payload.day_session_id = day.id;
           payload.offline = true;
-          await enqueueOfflineSale(payload);
-          setQueued((value) => value + 1);
+          if (!businessId) throw err;
+          const queuedResult = await enqueueOfflineSaleForBusiness(businessId, payload);
+          if (!queuedResult.ok) {
+            flow.setError(queuedResult.message);
+            return;
+          }
           flow.cancel();
           setNotice("Sin red: la venta quedó en la cola offline.");
           return;
@@ -226,8 +232,27 @@ export default function SellScreen() {
           paddingBottom: flow.state.cart.length || phase.kind === "done" ? 340 : 24,
         }}
         keyboardShouldPersistTaps="handled">
-        <Title>Vender</Title>
-        {queued > 0 ? <Banner text={`${queued} ventas esperando sincronizar.`} /> : null}
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          <Title>Vender</Title>
+          {queued > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Ver pendientes offline"
+              onPress={() => router.push("/pendientes" as Href)}
+              style={{
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 999,
+                backgroundColor: rules.soft,
+                borderWidth: 1,
+                borderColor: rules.line,
+              }}>
+              <Text style={{ fontFamily: font.medium, fontSize: 13, color: rules.ink }}>
+                {`● ${queued} pendientes`}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
         {stalls.length > 1 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {stalls.map((stall) => (
