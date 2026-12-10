@@ -13,6 +13,8 @@ import type {
 } from "@/api/types";
 import { useSession } from "@/auth/session";
 import { hapticError, hapticLight } from "@/logic/haptics";
+import { isDayOpen } from "@/logic/money";
+import { canChangeMode } from "@/logic/modeRules";
 import { canDeactivateStall } from "@/logic/stallRules";
 import { WHATSAPP_TESTED_LABEL, loadWhatsAppPrefs } from "@/logic/whatsappPrefs";
 import { Pill } from "@/ui/Pill";
@@ -57,6 +59,14 @@ export default function AccountScreen() {
   const [togglingStallId, setTogglingStallId] = useState<string | null>(null);
   const [pendingDeactivate, setPendingDeactivate] = useState<StallOut | null>(null);
   const [deactivateWarnings, setDeactivateWarnings] = useState<string[]>([]);
+  const [modeConfirm, setModeConfirm] = useState<{
+    title: string;
+    message: string;
+    warnings: string[];
+  } | null>(null);
+  const [modeBlock, setModeBlock] = useState<{ reason: string; goToEmployees: boolean } | null>(null);
+  const [employeesLoadFailed, setEmployeesLoadFailed] = useState(false);
+  const [savingMode, setSavingMode] = useState(false);
 
   const load = useCallback(() => {
     if (!profile || profile.user.role !== "owner") return undefined;
@@ -67,17 +77,20 @@ export default function AccountScreen() {
       mesa.notifications().catch(() => ({ items: [] as NotificationOut[] })),
       loadWhatsAppPrefs(),
       mesa.stalls().catch(() => [] as StallOut[]),
-      mesa.employees().catch(() => [] as EmployeeOut[]),
+      mesa.employees()
+        .then((list) => ({ ok: true as const, list }))
+        .catch(() => ({ ok: false as const, list: [] as EmployeeOut[] })),
       mesa.sessions().catch(() => [] as DaySessionOut[]),
     ])
-      .then(([peyStatus, waStatus, inbox, prefs, stallList, employeeList, sessionList]) => {
+      .then(([peyStatus, waStatus, inbox, prefs, stallList, employeeResult, sessionList]) => {
         if (!alive) return;
         if (peyStatus) setOnboarding(peyStatus);
         if (waStatus) setWhatsapp(waStatus);
         setNotes(inbox.items.slice(0, 5));
         setLocalTested(prefs.tested);
         setStalls(stallList);
-        setEmployees(employeeList);
+        setEmployees(employeeResult.list);
+        setEmployeesLoadFailed(!employeeResult.ok);
         setOpenSessions(sessionList);
       })
       .catch((err: unknown) => {
@@ -96,15 +109,77 @@ export default function AccountScreen() {
 
   if (!profile) return null;
 
-  async function saveMode() {
+  async function commitMode(nextMode: string) {
+    if (savingMode) return;
+    setSavingMode(true);
     setError("");
     try {
-      await mesa.updateBusiness({ mode });
+      // TODO(backend): validar la regla Solo↔Colaborativo también en el servidor.
+      await mesa.updateBusiness({ mode: nextMode });
       await refreshProfile();
-      setNotice(mode === "colaborativo" ? "Ahora solo supervisas." : "Modo Solo: puedes vender.");
+      setMode(nextMode as "solo" | "colaborativo");
+      setModeConfirm(null);
+      setModeBlock(null);
+      setNotice(nextMode === "colaborativo" ? "Ahora solo supervisas." : "Modo Solo: puedes vender.");
+      void hapticLight();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo cambiar el modo.");
+      void hapticError();
+    } finally {
+      setSavingMode(false);
     }
+  }
+
+  async function saveMode() {
+    if (!profile) return;
+    setError("");
+    setModeBlock(null);
+    setModeConfirm(null);
+    const current = profile.business.mode;
+    if (current === mode) {
+      setNotice("Ese ya es el modo actual.");
+      return;
+    }
+
+    let freshEmployees: EmployeeOut[];
+    try {
+      freshEmployees = await mesa.employees();
+      setEmployees(freshEmployees);
+      setEmployeesLoadFailed(false);
+    } catch {
+      setEmployeesLoadFailed(true);
+      setError("No se pudieron cargar los empleados. Revisa la red.");
+      void hapticError();
+      return;
+    }
+
+    const hasOwnOpenSession = openSessions.some(isDayOpen);
+    const check = canChangeMode({
+      current,
+      next: mode,
+      employees: freshEmployees,
+      hasOwnOpenSession,
+    });
+
+    if (!check.ok) {
+      setModeBlock({
+        reason: check.reason,
+        goToEmployees: Boolean(check.goToEmployees),
+      });
+      void hapticError();
+      return;
+    }
+
+    if (check.needsConfirm) {
+      setModeConfirm({
+        title: check.title,
+        message: check.message,
+        warnings: check.warnings,
+      });
+      return;
+    }
+
+    await commitMode(mode);
   }
 
   async function seed() {
@@ -237,7 +312,27 @@ export default function AccountScreen() {
                   </Pressable>
                 ))}
               </View>
-              <ActionButton label="Guardar modo" onPress={saveMode} />
+              <ActionButton label="Guardar modo" disabled={savingMode} onPress={saveMode} />
+              {employeesLoadFailed ? (
+                <View style={{ gap: space[8] }}>
+                  <Banner tone="error" text="No se pudieron cargar los empleados." />
+                  <ActionButton
+                    tone="outline"
+                    label="Reintentar"
+                    onPress={async () => {
+                      setError("");
+                      try {
+                        const list = await mesa.employees();
+                        setEmployees(list);
+                        setEmployeesLoadFailed(false);
+                      } catch (err) {
+                        setEmployeesLoadFailed(true);
+                        setError(err instanceof ApiError ? err.message : "No se pudieron cargar los empleados.");
+                      }
+                    }}
+                  />
+                </View>
+              ) : null}
               {profile.business.mode !== "colaborativo" ? (
                 <Pressable
                   accessibilityRole="button"
@@ -397,6 +492,49 @@ export default function AccountScreen() {
             setDeactivateWarnings([]);
           }}
         />
+      </Sheet>
+
+      <Sheet
+        visible={Boolean(modeConfirm)}
+        onClose={() => {
+          if (savingMode) return;
+          setModeConfirm(null);
+        }}
+        title={modeConfirm?.title ?? "Cambiar modo"}
+        accessibilityLabel="Confirmar cambio de modo">
+        <Text style={typography.body}>{modeConfirm?.message}</Text>
+        {modeConfirm?.warnings.map((warning) => (
+          <Banner key={warning} tone="error" text={warning} />
+        ))}
+        <ActionButton
+          label="Confirmar"
+          disabled={savingMode}
+          onPress={() => void commitMode(mode)}
+        />
+        <ActionButton
+          tone="outline"
+          label="Cancelar"
+          disabled={savingMode}
+          onPress={() => setModeConfirm(null)}
+        />
+      </Sheet>
+
+      <Sheet
+        visible={Boolean(modeBlock)}
+        onClose={() => setModeBlock(null)}
+        title="No se puede cambiar"
+        accessibilityLabel="Bloqueo de cambio de modo">
+        <Text style={typography.body}>{modeBlock?.reason}</Text>
+        {modeBlock?.goToEmployees ? (
+          <ActionButton
+            label="Ir a Empleados"
+            onPress={() => {
+              setModeBlock(null);
+              router.push("/empleados");
+            }}
+          />
+        ) : null}
+        <ActionButton tone="outline" label="Entendido" onPress={() => setModeBlock(null)} />
       </Sheet>
     </Screen>
   );
