@@ -1,0 +1,252 @@
+import { useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
+import { Pressable, ScrollView, Text, View } from "react-native";
+
+import { ApiError, mesa } from "@/api/client";
+import { BOX_SIZES, WASTE_REASONS, type ProductOut, type StallOut, type StockLevelOut } from "@/api/types";
+import { useSession } from "@/auth/session";
+import { formatCents, pesosToCents } from "@/logic/money";
+import { rules } from "@/logic/rules";
+import { ActionButton, Banner, Field, Screen, Segments, Title, font } from "@/ui/ui";
+
+type Segment = "entrada" | "merma" | "gasto";
+
+export default function InventoryScreen() {
+  const { profile } = useSession();
+  const [segment, setSegment] = useState<Segment>("entrada");
+  const [products, setProducts] = useState<ProductOut[]>([]);
+  const [stalls, setStalls] = useState<StallOut[]>([]);
+  const [stock, setStock] = useState<StockLevelOut[]>([]);
+  const [stallId, setStallId] = useState<string | null>(null);
+  const [productId, setProductId] = useState<string | null>(null);
+  const [units, setUnits] = useState("1");
+  const [boxes, setBoxes] = useState("1");
+  const [boxSize, setBoxSize] = useState<(typeof BOX_SIZES)[number]>("20");
+  const [mode, setMode] = useState<"unidad" | "caja">("caja");
+  const [reason, setReason] = useState<(typeof WASTE_REASONS)[number]["id"]>("roto");
+  const [concept, setConcept] = useState("");
+  const [expenseAmount, setExpenseAmount] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const canMerchandise = profile?.user.role === "owner" || profile?.employee?.can_log_merchandise;
+  const canWaste = profile?.user.role === "owner" || profile?.employee?.can_log_waste_expense;
+
+  const load = useCallback(() => {
+    let alive = true;
+    Promise.all([mesa.products(), mesa.stalls(), mesa.stock()])
+      .then(([productList, stallList, stockList]) => {
+        if (!alive) return;
+        setProducts(productList);
+        const active = stallList.filter((stall) => stall.is_active);
+        setStalls(active);
+        setStock(stockList);
+        setStallId((current) => current ?? profile?.employee?.default_stall_id ?? active[0]?.id ?? null);
+        setProductId((current) => current ?? productList[0]?.id ?? null);
+      })
+      .catch((err: unknown) => {
+        if (alive) setError(err instanceof ApiError ? err.message : "No se pudo cargar el inventario.");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [profile?.employee?.default_stall_id]);
+
+  useFocusEffect(load);
+
+  const stockOf = (product: string) =>
+    stock.filter((item) => item.product_id === product).reduce((sum, item) => sum + item.quantity, 0);
+
+  async function enterStock() {
+    if (!canMerchandise) return setError("No tienes permiso para entradas.");
+    if (!stallId || !productId) return setError("Elige puesto y producto.");
+    setError("");
+    try {
+      const body =
+        mode === "unidad"
+          ? { stall_id: stallId, product_id: productId, mode: "unidad" as const, units: Number(units) }
+          : {
+              stall_id: stallId,
+              product_id: productId,
+              mode: "caja" as const,
+              boxes: Number(boxes),
+              box_size: boxSize,
+              box_units: boxSize === "personalizada" ? Number(units) : undefined,
+            };
+      const result = await mesa.inventoryEntry(body);
+      setStock(await mesa.stock(stallId));
+      setNotice(`Quedaron ${result.stock.quantity} unidades.`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo registrar la entrada.");
+    }
+  }
+
+  async function logWaste() {
+    if (!canWaste) return setError("No tienes permiso para merma.");
+    if (!stallId || !productId) return setError("Elige puesto y producto.");
+    const quantity = Number(units);
+    if (!Number.isInteger(quantity) || quantity < 1) return setError("La cantidad debe ser un entero.");
+    setError("");
+    try {
+      await mesa.waste({ stall_id: stallId, product_id: productId, quantity, reason });
+      setStock(await mesa.stock(stallId));
+      setNotice("Merma registrada.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo registrar la merma.");
+    }
+  }
+
+  async function logExpense() {
+    if (!canWaste) return setError("No tienes permiso para gastos.");
+    const cents = pesosToCents(expenseAmount);
+    if (!stallId) return setError("Elige un puesto.");
+    if (concept.trim().length < 2) return setError("Escribe el concepto.");
+    if (cents === null || cents < 1) return setError("Escribe el monto.");
+    setError("");
+    try {
+      await mesa.createExpense({
+        stall_id: stallId,
+        amount_cents: cents,
+        concept: concept.trim(),
+        payment_source: "cash",
+      });
+      setNotice("Gasto registrado.");
+      setConcept("");
+      setExpenseAmount("");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo registrar el gasto.");
+    }
+  }
+
+  return (
+    <Screen>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
+        <Title>Inventario</Title>
+        <Segments
+          value={segment}
+          onChange={setSegment}
+          options={[
+            { id: "entrada", label: "Entrada" },
+            { id: "merma", label: "Merma" },
+            { id: "gasto", label: "Gasto" },
+          ]}
+        />
+        {error ? <Banner tone="error" text={error} /> : null}
+        {notice ? <Banner tone="ok" text={notice} /> : null}
+        <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
+          {stalls.map((stall) => (
+            <Pressable
+              key={stall.id}
+              accessibilityRole="button"
+              onPress={() => setStallId(stall.id)}
+              style={{
+                padding: 10,
+                borderRadius: 12,
+                backgroundColor: stall.id === stallId ? rules.ink : rules.paper,
+              }}>
+              <Text style={{ color: stall.id === stallId ? rules.paper : rules.ink, fontFamily: font.semibold }}>
+                {stall.name}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+        {products.map((product) => (
+          <Pressable
+            key={product.id}
+            accessibilityRole="button"
+            onPress={() => setProductId(product.id)}
+            style={{
+              padding: 12,
+              borderRadius: 12,
+              backgroundColor: product.id === productId ? rules.ink : rules.paper,
+            }}>
+            <Text style={{ color: product.id === productId ? rules.paper : rules.ink, fontFamily: font.semibold }}>
+              {product.name} · {stockOf(product.id)} · {formatCents(product.price_cents)}
+            </Text>
+          </Pressable>
+        ))}
+        {segment === "entrada" ? (
+          <View style={{ gap: 10 }}>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              {(["caja", "unidad"] as const).map((item) => (
+                <Pressable
+                  key={item}
+                  accessibilityRole="button"
+                  onPress={() => setMode(item)}
+                  style={{
+                    flex: 1,
+                    minHeight: 44,
+                    borderRadius: 12,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: mode === item ? rules.ink : rules.paper,
+                  }}>
+                  <Text style={{ fontFamily: font.semibold, color: mode === item ? rules.paper : rules.ink }}>
+                    {item === "caja" ? "Caja 20/10/5" : "Suelto"}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            {mode === "caja" ? (
+              <>
+                <Field label="Cajas" keyboardType="number-pad" value={boxes} onChangeText={setBoxes} />
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                  {BOX_SIZES.map((size) => (
+                    <Pressable
+                      key={size}
+                      accessibilityRole="button"
+                      onPress={() => setBoxSize(size)}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        borderRadius: 999,
+                        backgroundColor: boxSize === size ? rules.ink : rules.paper,
+                      }}>
+                      <Text style={{ fontFamily: font.semibold, color: boxSize === size ? rules.paper : rules.ink }}>
+                        {size}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </>
+            ) : (
+              <Field label="Unidades" keyboardType="number-pad" value={units} onChangeText={setUnits} />
+            )}
+            <ActionButton label="Registrar entrada" onPress={enterStock} />
+          </View>
+        ) : null}
+        {segment === "merma" ? (
+          <View style={{ gap: 10 }}>
+            <Field label="Cantidad" keyboardType="number-pad" value={units} onChangeText={setUnits} />
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              {WASTE_REASONS.map((item) => (
+                <Pressable
+                  key={item.id}
+                  accessibilityRole="button"
+                  onPress={() => setReason(item.id)}
+                  style={{
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    borderRadius: 999,
+                    backgroundColor: reason === item.id ? rules.ink : rules.paper,
+                  }}>
+                  <Text style={{ fontFamily: font.semibold, color: reason === item.id ? rules.paper : rules.ink }}>
+                    {item.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <ActionButton label="Registrar merma" onPress={logWaste} />
+          </View>
+        ) : null}
+        {segment === "gasto" ? (
+          <View style={{ gap: 10 }}>
+            <Field label="Concepto" value={concept} onChangeText={setConcept} placeholder="Bolsa" />
+            <Field label="Monto" keyboardType="decimal-pad" value={expenseAmount} onChangeText={setExpenseAmount} />
+            <ActionButton label="Registrar gasto" onPress={logExpense} />
+          </View>
+        ) : null}
+      </ScrollView>
+    </Screen>
+  );
+}

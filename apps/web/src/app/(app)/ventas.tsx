@@ -1,12 +1,13 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import { WASTE_REASONS, type CashCutOut, type CreditOut, type ExpenseOut, type ProductOut, type SaleOut, type StallOut } from "@/api/types";
 import { useSession } from "@/auth/session";
 import { formatCents, isDayOpen, pesosToCents } from "@/logic/money";
 import { rules } from "@/logic/rules";
+import { loadWhatsAppPrefs, waMeUrl } from "@/logic/whatsappPrefs";
 import { ActionButton, Banner, Field, Screen, Segments, Title, font } from "@/ui/ui";
 
 type Segment = "ventas" | "fiados" | "merma" | "corte" | "reportes" | "gastos";
@@ -147,6 +148,24 @@ export default function SalesScreen() {
     }
   }
 
+  async function shareReport() {
+    setError("");
+    try {
+      const summary = await mesa.dailyReport();
+      const text = `Corte MESA\n${formatCents(summary.sales.total_cents)} en ${summary.sales.sales_count} ventas\nEfectivo ${formatCents(summary.sales.cash_cents)} · CoDi ${formatCents(summary.sales.codi_cents)}\nGastos ${formatCents(summary.expenses.total_cents)} · Merma ${summary.waste.units} pzas\nUtilidad ${formatCents(summary.utility_cents)}`;
+      setReportText(text.replace(/\n/g, " · "));
+      const prefs = await loadWhatsAppPrefs();
+      const digits = prefs.phone.replace(/\D/g, "").slice(-10);
+      if (digits.length !== 10) {
+        return setError("Configura el teléfono de alertas en el asistente WhatsApp.");
+      }
+      await Linking.openURL(waMeUrl(digits, text));
+      setNotice("Corte listo para enviar por WhatsApp.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo compartir el corte.");
+    }
+  }
+
   return (
     <Screen>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
@@ -219,7 +238,12 @@ export default function SalesScreen() {
             <ActionButton label="Hacer corte" onPress={closeCut} />
           </View>
         ) : null}
-        {segment === "reportes" ? <Banner text={reportText || "Cargando el reporte de hoy."} /> : null}
+        {segment === "reportes" ? (
+          <View style={{ gap: 10 }}>
+            <Banner text={reportText || "Cargando el reporte de hoy."} />
+            <ActionButton label="Compartir corte por WhatsApp" onPress={shareReport} />
+          </View>
+        ) : null}
         {segment === "gastos" ? (
           <View style={{ gap: 10 }}>
             <Field label="Concepto" value={concept} onChangeText={setConcept} />

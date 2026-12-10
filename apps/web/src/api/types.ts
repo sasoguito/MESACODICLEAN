@@ -112,6 +112,32 @@ export type SaleOut = {
   items: SaleItemOut[];
 };
 
+export type SaleItemRequest = {
+  product_id: string;
+  quantity: number;
+};
+
+export type SaleCreateRequest = {
+  stall_id: string;
+  day_session_id: string;
+  items: SaleItemRequest[];
+  amount_received_cents: number;
+  idempotency_key: string;
+  client_created_at?: string | null;
+  offline?: boolean;
+};
+
+export type SaleSyncResult = {
+  idempotency_key: string;
+  status: "created" | "duplicate" | "error" | string;
+  sale: SaleOut | null;
+  detail: string | null;
+};
+
+export type SaleSyncResponse = {
+  results: SaleSyncResult[];
+};
+
 export type CreditOut = {
   id: string;
   customer_name: string;
@@ -172,12 +198,85 @@ export type ReportSummaryOut = {
 };
 
 export type PeyIntegrationOut = {
+  business_id?: string;
   api_key_configured: boolean;
   api_key_masked: string | null;
   clabe_configured: boolean;
   clabe_masked: string | null;
+  clabe_last4?: string | null;
+  account_holder?: string | null;
+  bank_entity?: string | null;
   codi_status: string | null;
+  webhook_configured?: boolean;
   linked: boolean;
+};
+
+export type PeyGuideStep = {
+  key: string;
+  title: string;
+  description: string;
+  status: "done" | "current" | "pending" | "error" | string;
+  action: string | null;
+};
+
+export type PeyOnboardingStatus = {
+  state: string;
+  state_label: string;
+  next_step: string | null;
+  title: string;
+  message: string;
+  portal_finance_url: string;
+  portal_developers_url: string;
+  pey: PeyIntegrationOut;
+  steps: PeyGuideStep[];
+  verification_intent?: PaymentIntentOut | null;
+};
+
+export type WhatsAppContactOut = {
+  name: string;
+  phone: string;
+  nickname: string;
+};
+
+export type WhatsAppStatusOut = {
+  configured: boolean;
+  whatsapp_number_masked: string | null;
+  contacts: WhatsAppContactOut[];
+};
+
+export type AttendanceOut = {
+  id: string;
+  business_id: string;
+  employee_id: string;
+  stall_id: string | null;
+  work_date: string;
+  status: string;
+  checked_in_at: string | null;
+  covered_by_employee_id?: string | null;
+};
+
+export type AttendanceListResponse = {
+  items: AttendanceOut[];
+};
+
+export type CoverageOut = {
+  attendance: AttendanceOut;
+  coverage_url: string | null;
+};
+
+export type NotificationOut = {
+  id: string;
+  trigger: string;
+  channel: string;
+  title: string;
+  body: string;
+  status: string;
+  read_at: string | null;
+  created_at: string;
+};
+
+export type NotificationListResponse = {
+  items: NotificationOut[];
 };
 
 export type InventoryResult = {
@@ -203,3 +302,5 @@ export const WASTE_REASONS = [
   { id: "robo", label: "Robo" },
   { id: "otro", label: "Otro" },
 ] as const;
+
+export const BOX_SIZES = ["20", "10", "5", "personalizada"] as const;

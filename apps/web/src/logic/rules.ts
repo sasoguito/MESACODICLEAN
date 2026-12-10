@@ -1,7 +1,7 @@
 export const rules = {
   guideZeroProducts: "Registrar primer producto",
   guideHasProducts: "Hacer primera venta",
-  cobrarHeight: 56,
+  cobrarHeight: 52,
   codiHeight: 56,
   codiColor: "#FF6B00",
   ink: "#111111",
@@ -11,4 +11,5 @@ export const rules = {
   line: "#E6E8EB",
   soft: "#ECEEF1",
   radius: 14,
+  cashQuick: [50, 100, 200, 500] as const,
 } as const;

@@ -1,6 +1,7 @@
 import { canSell, guideCta } from "./guide.ts";
 import { formatCents, isDayOpen, normalizeMxPhone, pesosToCents } from "./money.ts";
 import { rules } from "./rules.ts";
+import { homeTitle, tabsFor } from "./tabs.ts";
 
 function assert(condition: boolean, message: string) {
   if (!condition) throw new Error(message);
@@ -24,7 +25,15 @@ assert(normalizeMxPhone("55 1234 5678") === "+525512345678", "telefono");
 assert(normalizeMxPhone("123") === null, "telefono corto");
 assert(isDayOpen({ closed_at: null, status: "open" }) === true, "dia abierto");
 assert(isDayOpen({ closed_at: "2026-01-01", status: "open" }) === false, "dia cerrado");
-assert(rules.cobrarHeight === 56 && rules.codiHeight === 56, "altura");
+assert(rules.cobrarHeight === 52 && rules.codiHeight === 56, "altura");
 assert(rules.codiColor === "#FF6B00", "codi");
+assert(tabsFor("owner", "solo").map((t) => t.label).join(",") === "Inicio,Vender,Productos,Ventas,Cuenta", "tabs solo");
+assert(
+  tabsFor("owner", "colaborativo").map((t) => t.label).join(",") === "Supervisar,Productos,Ventas,Empleados,Cuenta",
+  "tabs colaborativo",
+);
+assert(tabsFor("employee", "solo").map((t) => t.label).join(",") === "Vender,Fiados,Inventario,Mi Turno", "tabs empleado");
+assert(homeTitle("owner", "colaborativo") === "Supervisar", "titulo supervisar");
+assert(rules.cashQuick.length === 4, "denominaciones");
 
 console.log("ok");

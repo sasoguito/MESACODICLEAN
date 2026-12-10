@@ -1,18 +1,16 @@
+import type { Href } from "expo-router";
 import { TabList, TabSlot, Tabs, TabTrigger } from "expo-router/ui";
 import { Pressable, Text, View } from "react-native";
 
+import { useSession } from "@/auth/session";
 import { rules } from "@/logic/rules";
+import { tabsFor } from "@/logic/tabs";
 import { font } from "@/ui/ui";
 
-const TABS = [
-  { name: "index", href: "/", label: "Inicio" },
-  { name: "vender", href: "/vender", label: "Vender" },
-  { name: "productos", href: "/productos", label: "Productos" },
-  { name: "ventas", href: "/ventas", label: "Ventas" },
-  { name: "cuenta", href: "/cuenta", label: "Cuenta" },
-] as const;
-
 export default function AppTabs() {
+  const { profile } = useSession();
+  const tabs = tabsFor(profile?.user.role ?? "owner", profile?.business.mode ?? "solo");
+
   return (
     <Tabs style={{ flex: 1, width: "100%", maxWidth: 480, alignSelf: "center", backgroundColor: rules.canvas }}>
       <TabSlot style={{ flex: 1 }} />
@@ -26,10 +24,12 @@ export default function AppTabs() {
             borderTopColor: rules.line,
             paddingBottom: 8,
           }}>
-          {TABS.map((tab) => (
-            <TabTrigger key={tab.name} name={tab.name} href={tab.href} asChild>
+          {tabs.map((tab) => (
+            <TabTrigger key={tab.name} name={tab.name} href={tab.href as Href} asChild>
               <Pressable accessibilityRole="button" style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-                <Text style={{ fontFamily: font.semibold, fontSize: 12, color: rules.ink }}>{tab.label}</Text>
+                <Text style={{ fontFamily: font.semibold, fontSize: 11, color: rules.ink, textAlign: "center" }}>
+                  {tab.label}
+                </Text>
               </Pressable>
             </TabTrigger>
           ))}
