@@ -28,6 +28,20 @@ export function dayBoundsIso(ymd: string): { fromIso: string; toIso: string } {
   };
 }
 
+/** Rango de los últimos `days` días (incluye hoy) en zona México. */
+export function lastDaysBounds(
+  days: number,
+  now: Date = new Date(),
+): { fromIso: string; toIso: string; label: string } {
+  const today = mxYmd(now);
+  const start = addDaysYmd(today, -(Math.max(1, days) - 1));
+  return {
+    fromIso: dayBoundsIso(start).fromIso,
+    toIso: dayBoundsIso(today).toIso,
+    label: `${days} días`,
+  };
+}
+
 export function salesPeriodBounds(
   period: SalesPeriod,
   now: Date = new Date(),

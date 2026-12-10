@@ -4,10 +4,12 @@ import { useCallback, useEffect, useState, type ComponentProps } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
-import type { PeyOnboardingStatus, ReportSummaryOut } from "@/api/types";
+import type { CashCutOut, PeyOnboardingStatus, ReportSummaryOut, SaleOut, StallOut } from "@/api/types";
 import { useSession } from "@/auth/session";
+import { WeeklyCutsPanel } from "@/features/sales/WeeklyCutsPanel";
 import { guideSteps } from "@/logic/guide";
 import { hapticError } from "@/logic/haptics";
+import { lastDaysBounds } from "@/logic/salesPeriod";
 import { homeTitle } from "@/logic/tabs";
 import { ErrorState } from "@/ui/ErrorState";
 import { Money } from "@/ui/Money";
@@ -33,18 +35,42 @@ export default function HomeScreen() {
   const [products, setProducts] = useState(0);
   const [report, setReport] = useState<ReportSummaryOut | null>(null);
   const [onboarding, setOnboarding] = useState<PeyOnboardingStatus | null>(null);
+  const [cuts, setCuts] = useState<CashCutOut[]>([]);
+  const [stalls, setStalls] = useState<StallOut[]>([]);
+  const [saleYmds, setSaleYmds] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
 
   const fetchHome = useCallback(async () => {
-    const [items, summary, peyStatus] = await Promise.all([
+    const range = lastDaysBounds(28);
+    const [items, summary, peyStatus, cutList, stallList, sales] = await Promise.all([
       mesa.products(),
       mesa.report(),
       mesa.onboarding().catch(() => null),
+      mesa.cashCuts().catch(() => [] as CashCutOut[]),
+      mesa.stalls().catch(() => [] as StallOut[]),
+      mesa
+        .sales(undefined, { dateFrom: range.fromIso, dateTo: range.toIso, limit: 500 })
+        .catch(() => [] as SaleOut[]),
     ]);
     setProducts(items.length);
     setReport(summary);
     setOnboarding(peyStatus);
+    setCuts(cutList);
+    setStalls(stallList.filter((stall) => stall.is_active));
+    const tz = "America/Mexico_City";
+    const days = new Set<string>();
+    for (const sale of sales) {
+      days.add(
+        new Intl.DateTimeFormat("en-CA", {
+          timeZone: tz,
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(new Date(sale.created_at)),
+      );
+    }
+    setSaleYmds(Array.from(days));
   }, []);
 
   const load = useCallback(() => {
@@ -114,6 +140,20 @@ export default function HomeScreen() {
 
         {profile.business.mode === "colaborativo" ? (
           <Banner text="En Colaborativo supervisas. Quien vende es el empleado con su código." />
+        ) : null}
+
+        {profile.business.mode === "colaborativo" ? (
+          <Card>
+            <Text style={[typography.label, { fontFamily: fontFamily.semibold, marginBottom: space[8] }]}>
+              Cortes por semana
+            </Text>
+            <WeeklyCutsPanel
+              cuts={cuts}
+              stalls={stalls}
+              timezone={profile.business.timezone || "America/Mexico_City"}
+              saleYmds={saleYmds}
+            />
+          </Card>
         ) : null}
 
         <Card>
