@@ -1,9 +1,8 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, Switch, Text, View } from "react-native";
 
 import { normalizeMxPhone } from "@/logic/money";
-import { rules } from "@/logic/rules";
 import {
   defaultWhatsAppPrefs,
   loadWhatsAppPrefs,
@@ -11,7 +10,12 @@ import {
   waMeUrl,
   type WhatsAppPrefs,
 } from "@/logic/whatsappPrefs";
-import { ActionButton, BackButton, Banner, Field, Screen, Title, font } from "@/ui/ui";
+import { Toast } from "@/ui/Toast";
+import { WizardProgress } from "@/ui/WizardProgress";
+import { ActionButton, BackButton, Banner, Field, Screen, Title } from "@/ui/ui";
+import { color, fontFamily, space, type as typography } from "@/ui/theme";
+
+const TOTAL_STEPS = 3;
 
 const ALERTS: { key: keyof WhatsAppPrefs; label: string }[] = [
   { key: "daily_report", label: "Reporte diario en este teléfono" },
@@ -42,6 +46,16 @@ export default function WhatsAppWizardScreen() {
   }, []);
 
   useFocusEffect(load);
+
+  function goBack() {
+    if (step > 0) {
+      setError("");
+      setStep((current) => current - 1);
+      return;
+    }
+    if (router.canGoBack()) router.back();
+    else router.replace("/cuenta");
+  }
 
   async function skip() {
     await saveWhatsAppPrefs(prefs);
@@ -85,16 +99,24 @@ export default function WhatsAppWizardScreen() {
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, maxWidth: 480, width: "100%", alignSelf: "center" }}>
-        <BackButton fallback="/cuenta" />
+      <ScrollView
+        contentContainerStyle={{
+          padding: space[16],
+          gap: space[12],
+          maxWidth: 480,
+          width: "100%",
+          alignSelf: "center",
+        }}
+        keyboardShouldPersistTaps="handled">
+        <BackButton onPress={goBack} fallback="/cuenta" />
         <Title>WhatsApp</Title>
-        <Text style={{ fontFamily: font.medium, color: rules.muted }}>Paso {step + 1} de 3 · Opción A (wa.me)</Text>
+        <WizardProgress step={step} total={TOTAL_STEPS} label={`Paso ${step + 1} de ${TOTAL_STEPS} · wa.me`} />
         <Banner text="Las preferencias son de este teléfono y hoy solo se guardan en el dispositivo." />
         {error ? <Banner tone="error" text={error} /> : null}
-        {notice ? <Banner tone="ok" text={notice} /> : null}
+        {notice ? <Toast message={notice} onDismiss={() => setNotice("")} /> : null}
 
         {step === 0 ? (
-          <View style={{ gap: 10 }}>
+          <View style={{ gap: space[12] }}>
             <Banner text="Teléfono del dueño para abrir WhatsApp con avisos operativos." />
             <Field
               label="Teléfono del dueño"
@@ -103,50 +125,89 @@ export default function WhatsAppWizardScreen() {
               onChangeText={(phone) => setPrefs((current) => ({ ...current, phone }))}
             />
             <ActionButton label="Continuar" onPress={() => void nextFromPhone()} />
-            <ActionButton tone="outline" label="Omitir" onPress={() => void skip()} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Omitir"
+              onPress={() => void skip()}
+              style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }}>
+              <Text style={[typography.label, { color: color.muted }]}>Omitir</Text>
+            </Pressable>
           </View>
         ) : null}
 
         {step === 1 ? (
-          <View style={{ gap: 10 }}>
+          <View style={{ gap: space[8] }}>
             <Banner text="Elige qué avisos quieres recibir en este teléfono." />
-            {ALERTS.map((item) => (
-              <Pressable
-                key={item.key}
-                accessibilityRole="button"
-                onPress={() =>
-                  setPrefs((current) => ({
-                    ...current,
-                    [item.key]: !current[item.key],
-                  }))
-                }
-                style={{
-                  minHeight: 52,
-                  borderRadius: rules.radius,
-                  paddingHorizontal: 14,
-                  justifyContent: "center",
-                  backgroundColor: prefs[item.key] ? rules.ink : rules.paper,
-                  borderWidth: 1,
-                  borderColor: rules.line,
-                }}>
-                <Text style={{ fontFamily: font.semibold, color: prefs[item.key] ? rules.paper : rules.ink }}>
-                  {prefs[item.key] ? "Activado · " : "Apagado · "}
-                  {item.label}
-                </Text>
-              </Pressable>
-            ))}
+            {ALERTS.map((item) => {
+              const on = Boolean(prefs[item.key]);
+              return (
+                <View
+                  key={item.key}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    minHeight: 52,
+                    paddingVertical: space[8],
+                    borderBottomWidth: 1,
+                    borderBottomColor: color.line,
+                    gap: space[12],
+                  }}>
+                  <Text style={[typography.body, { flex: 1 }]}>{item.label}</Text>
+                  <Switch
+                    accessibilityLabel={item.label}
+                    value={on}
+                    onValueChange={(next) =>
+                      setPrefs((current) => ({
+                        ...current,
+                        [item.key]: next,
+                      }))
+                    }
+                    trackColor={{ false: color.line, true: color.okSoft }}
+                    thumbColor={on ? color.ok : color.muted}
+                  />
+                </View>
+              );
+            })}
             <ActionButton label="Continuar" onPress={() => void nextFromAlerts()} />
-            <ActionButton tone="outline" label="Omitir" onPress={() => void skip()} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Omitir"
+              onPress={() => void skip()}
+              style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }}>
+              <Text style={[typography.label, { color: color.muted }]}>Omitir</Text>
+            </Pressable>
           </View>
         ) : null}
 
         {step === 2 ? (
-          <View style={{ gap: 10 }}>
+          <View style={{ gap: space[12] }}>
             <Banner text="Abre WhatsApp con un mensaje de prueba. Tú confirmas el envío." />
             {prefs.tested ? <Banner tone="ok" text="Abrí WhatsApp con la prueba" /> : null}
-            <ActionButton label="Enviarme una prueba" onPress={() => void sendTest()} />
-            <ActionButton tone="outline" label="Listo" onPress={() => router.replace("/cuenta")} />
-            <ActionButton tone="outline" label="Omitir" onPress={() => void skip()} />
+            {prefs.tested ? (
+              <ActionButton label="Listo" onPress={() => router.replace("/cuenta")} />
+            ) : (
+              <ActionButton label="Enviarme una prueba" onPress={() => void sendTest()} />
+            )}
+            {!prefs.tested ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Omitir"
+                onPress={() => void skip()}
+                style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }}>
+                <Text style={[typography.label, { color: color.muted }]}>Omitir</Text>
+              </Pressable>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Enviar otra prueba"
+                onPress={() => void sendTest()}
+                style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }}>
+                <Text style={[typography.label, { color: color.muted, fontFamily: fontFamily.semibold }]}>
+                  Enviar otra prueba
+                </Text>
+              </Pressable>
+            )}
           </View>
         ) : null}
       </ScrollView>

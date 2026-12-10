@@ -25,3 +25,4 @@ export { ListRow } from "@/ui/ListRow";
 export { IconButton } from "@/ui/IconButton";
 export { OfflinePill } from "@/ui/OfflinePill";
 export { Toast } from "@/ui/Toast";
+export { WizardProgress } from "@/ui/WizardProgress";
