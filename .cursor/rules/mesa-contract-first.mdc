@@ -1,0 +1,10 @@
+---
+description: Contrato primero. Aplicar al tocar src/api/**
+globs: apps/web/src/api/**
+alwaysApply: false
+---
+
+- Antes de llamar un endpoint, confírmalo en `contracts/mesa-openapi.json` (método, ruta, campos requeridos).
+- Si no existe, NO lo inventes: detente y dímelo.
+- Cada método nuevo del cliente va en `src/api/client.ts` con su tipo en `src/api/types.ts`.
+- Mutaciones: confirmar con GET después (patrón postThenGet / patch-then-get).
