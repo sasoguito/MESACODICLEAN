@@ -1,0 +1,205 @@
+export type UserOut = {
+  id: string;
+  business_id: string;
+  email: string | null;
+  role: string;
+  employee_id: string | null;
+  is_active: boolean;
+  created_at: string;
+};
+
+export type BusinessOut = {
+  id: string;
+  name: string;
+  mode: "solo" | "colaborativo" | string;
+  owner_name: string;
+  owner_phone: string;
+  photo_url: string | null;
+  street: string | null;
+  state: string | null;
+  colony: string | null;
+  municipality: string | null;
+  postal_code: string | null;
+  reference: string | null;
+  business_phone: string | null;
+  timezone: string;
+};
+
+export type EmployeeOut = {
+  id: string;
+  business_id: string;
+  full_name: string;
+  nickname: string;
+  phone: string;
+  photo_url: string | null;
+  default_stall_id: string | null;
+  can_sell: boolean;
+  can_log_waste_expense: boolean;
+  can_log_merchandise: boolean;
+  is_trusted: boolean;
+  code: string;
+  status: string;
+};
+
+export type AuthResponse = {
+  access_token: string;
+  refresh_token: string;
+  expires_in: number;
+  user: UserOut;
+  business: BusinessOut;
+  employee: EmployeeOut | null;
+};
+
+export type MeResponse = {
+  user: UserOut;
+  business: BusinessOut;
+  employee: EmployeeOut | null;
+};
+
+export type StallOut = {
+  id: string;
+  business_id: string;
+  name: string;
+  address: string | null;
+  is_active: boolean;
+};
+
+export type ProductOut = {
+  id: string;
+  business_id: string;
+  name: string;
+  price_cents: number;
+  category: string | null;
+  photo_url: string | null;
+  is_available: boolean;
+};
+
+export type StockLevelOut = {
+  id: string;
+  stall_id: string;
+  product_id: string;
+  quantity: number;
+};
+
+export type DaySessionOut = {
+  id: string;
+  stall_id: string;
+  status: string;
+  opening_cash_cents: number;
+  closed_at: string | null;
+};
+
+export type SaleItemOut = {
+  id: string;
+  product_id: string | null;
+  product_name: string;
+  unit_price_cents: number;
+  quantity: number;
+  line_total_cents: number;
+};
+
+export type SaleOut = {
+  id: string;
+  stall_id: string;
+  day_session_id: string;
+  folio: string;
+  status: string;
+  payment_method: string;
+  total_cents: number;
+  amount_received_cents: number;
+  change_cents: number;
+  created_at: string;
+  items: SaleItemOut[];
+};
+
+export type CreditOut = {
+  id: string;
+  customer_name: string;
+  amount_cents: number;
+  due_date: string;
+  status: "pending" | "paid" | string;
+  note: string | null;
+};
+
+export type ExpenseOut = {
+  id: string;
+  stall_id: string;
+  amount_cents: number;
+  concept: string;
+  category: string | null;
+  payment_source: string;
+  note: string | null;
+  created_at: string;
+};
+
+export type CashCutOut = {
+  id: string;
+  day_session_id: string;
+  stall_id: string;
+  expected_cash_cents: number;
+  counted_cash_cents: number;
+  difference_cents: number;
+  result: string;
+  created_at: string;
+};
+
+export type PaymentIntentOut = {
+  id: string;
+  sale_id: string | null;
+  status: string;
+  amount_cents: number;
+  qr_string: string;
+  qr_image_base64: string | null;
+  sale_status?: string | null;
+  paid_at?: string | null;
+};
+
+export type CodiIntentResponse = {
+  sale: SaleOut | null;
+  intent: PaymentIntentOut;
+};
+
+export type ReportSummaryOut = {
+  sales: {
+    total_cents: number;
+    sales_count: number;
+    cash_cents: number;
+    codi_cents: number;
+  };
+  expenses: { total_cents: number; count: number };
+  waste: { units: number; total_cents: number };
+  utility_cents: number;
+};
+
+export type PeyIntegrationOut = {
+  api_key_configured: boolean;
+  api_key_masked: string | null;
+  clabe_configured: boolean;
+  clabe_masked: string | null;
+  codi_status: string | null;
+  linked: boolean;
+};
+
+export type InventoryResult = {
+  movement: { id: string; quantity_delta: number; reason: string | null };
+  stock: StockLevelOut;
+};
+
+export const CATEGORIES = [
+  "Comida",
+  "Bebida",
+  "Accesorio",
+  "Ropa",
+  "Electrónica",
+  "Belleza",
+  "Hogar",
+  "Otro",
+] as const;
+
+export const WASTE_REASONS = [
+  { id: "roto", label: "Roto" },
+  { id: "vencido", label: "Vencido" },
+  { id: "consumo_empleado", label: "Consumo" },
+  { id: "robo", label: "Robo" },
+  { id: "otro", label: "Otro" },
+] as const;
