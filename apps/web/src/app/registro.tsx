@@ -6,13 +6,16 @@ import { ApiError, mesa, setTokens } from "@/api/client";
 import { useSession } from "@/auth/session";
 import { pickCompressedSquarePhoto } from "@/logic/image";
 import { normalizeMxPhone } from "@/logic/money";
+import { validateNewPassword } from "@/logic/passwordRules";
 import { rules } from "@/logic/rules";
+import { PasswordField } from "@/ui/PasswordField";
 import { ActionButton, Avatar, BackButton, Banner, Field, Screen, Title, font } from "@/ui/ui";
 
 type Draft = {
   ownerName: string;
   email: string;
   password: string;
+  confirmPassword: string;
   phone: string;
   businessName: string;
   mode: "solo" | "colaborativo";
@@ -35,6 +38,7 @@ const empty: Draft = {
   ownerName: "",
   email: "",
   password: "",
+  confirmPassword: "",
   phone: "",
   businessName: "",
   mode: "solo",
@@ -80,7 +84,8 @@ export default function RegisterScreen() {
     if (step === 0) {
       if (draft.ownerName.trim().length < 2) return setError("Escribe tu nombre.");
       if (!draft.email.includes("@")) return setError("Escribe un correo válido.");
-      if (draft.password.length < 8) return setError("La contraseña necesita 8 caracteres.");
+      const passwordCheck = validateNewPassword(draft.password, draft.confirmPassword);
+      if (!passwordCheck.ok) return setError(passwordCheck.error);
       if (!normalizeMxPhone(draft.phone)) return setError("El teléfono debe tener 10 dígitos.");
     }
     if (step === 1 && draft.businessName.trim().length < 2) return setError("Escribe el nombre del negocio.");
@@ -150,7 +155,20 @@ export default function RegisterScreen() {
           <>
             <Field label="Nombre" value={draft.ownerName} onChangeText={(ownerName) => patch({ ownerName })} />
             <Field label="Correo" autoCapitalize="none" keyboardType="email-address" value={draft.email} onChangeText={(email) => patch({ email })} />
-            <Field label="Contraseña" secureTextEntry value={draft.password} onChangeText={(password) => patch({ password })} />
+            <PasswordField
+              label="Contraseña"
+              textContentType="newPassword"
+              autoComplete="new-password"
+              value={draft.password}
+              onChangeText={(password) => patch({ password })}
+            />
+            <PasswordField
+              label="Confirmar contraseña"
+              textContentType="newPassword"
+              autoComplete="new-password"
+              value={draft.confirmPassword}
+              onChangeText={(confirmPassword) => patch({ confirmPassword })}
+            />
             <Field label="Teléfono" keyboardType="phone-pad" value={draft.phone} onChangeText={(phone) => patch({ phone })} />
             <ActionButton label="Continuar" onPress={next} />
           </>

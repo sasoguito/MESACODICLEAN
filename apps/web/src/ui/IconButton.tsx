@@ -10,6 +10,7 @@ export function IconButton({
   disabled,
   busy,
   tone = "ghost",
+  accessibilityState,
 }: {
   /** Nombre accesible obligatorio. */
   label: string;
@@ -18,6 +19,7 @@ export function IconButton({
   disabled?: boolean;
   busy?: boolean;
   tone?: "ghost" | "surface" | "ink";
+  accessibilityState?: { selected?: boolean; disabled?: boolean; busy?: boolean };
 }) {
   const backgroundColor =
     tone === "ink" ? color.ink : tone === "surface" ? color.surface : "transparent";
@@ -27,6 +29,7 @@ export function IconButton({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled: Boolean(disabled || busy), ...accessibilityState }}
       disabled={disabled || busy}
       onPress={() => {
         void onPress();
