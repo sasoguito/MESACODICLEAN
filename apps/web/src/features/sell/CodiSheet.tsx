@@ -11,7 +11,7 @@ import {
   msUntilExpiry,
   normalizeCodiStatus,
 } from "@/features/sell/codiStatus";
-import { paySheetKeyAction } from "@/features/sell/paySheetKeys";
+import { paySheetKeyAction, shouldIgnorePaySheetKey } from "@/features/sell/paySheetKeys";
 import { Sheet } from "@/ui/Sheet";
 import { ActionButton, Banner, font } from "@/ui/ui";
 import { color, space, type as typography } from "@/ui/theme";
@@ -99,18 +99,19 @@ export function CodiSheet({
     return () => clearInterval(timer);
   }, []);
 
-  // Escape con CoDi pendiente: misma confirmación que Cancelar (no cierra en silencio).
+  // Escape con CoDi pendiente: captura + confirmación (no cancela en silencio).
   useEffect(() => {
     if (Platform.OS !== "web" || typeof document === "undefined") return;
     if (confirmCancelOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      if (shouldIgnorePaySheetKey(event)) return;
       const action = paySheetKeyAction(event.key, "codi_pending");
       if (action !== "confirm_cancel") return;
       event.preventDefault();
       setConfirmCancelOpen(true);
     };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [confirmCancelOpen]);
 
   // Polling cada 3 s mientras pending; limpia en paid, expired, cancel (desmontaje) y bloqueo de red.
