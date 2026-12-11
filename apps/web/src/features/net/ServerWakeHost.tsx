@@ -8,7 +8,7 @@ import { Banner } from "@/ui/ui";
 
 /**
  * Banner de mid-sesión si el servidor tarda (Render free).
- * El arranque usa `BootLoading` en `_layout`; aquí no se duplica warmUp.
+ * El arranque usa `BootScreen` (mensaje por tiempo); aquí no se duplica warmUp.
  */
 export function ServerWakeHost() {
   const insets = useSafeAreaInsets();
@@ -17,7 +17,7 @@ export function ServerWakeHost() {
 
   useEffect(() => subscribeServerWake(setWaking), []);
 
-  // Durante el boot, BootLoading ya muestra el aviso.
+  // Durante el boot, BootScreen ya muestra el aviso por elapsedMs.
   if (!ready || !waking) return null;
 
   return (
