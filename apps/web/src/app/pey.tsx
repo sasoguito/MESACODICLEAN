@@ -1,4 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
+import * as Clipboard from "expo-clipboard";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Image, Linking, Pressable, ScrollView, Text, View } from "react-native";
@@ -332,6 +333,30 @@ export default function PeyWizardScreen() {
             ) : (
               <Banner tone="ok" text="Webhook configurado." />
             )}
+
+            {status?.pey.webhook_url ? (
+              <View style={{ gap: space[8] }}>
+                <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>
+                  URL del webhook
+                </Text>
+                <Text selectable style={[typography.caption, { color: color.muted }]}>
+                  {status.pey.webhook_url}
+                </Text>
+                <ActionButton
+                  label="Copiar URL"
+                  onPress={async () => {
+                    if (status?.pey.webhook_url) {
+                      await Clipboard.setStringAsync(status.pey.webhook_url);
+                      setNotice("URL copiada. Pégala en el portal de Pey.");
+                    }
+                  }}
+                />
+                <Text style={[typography.caption, { color: color.muted }]}>
+                  Pega esta URL en portal.pey.mx → Desarrollador → Webhooks.
+                </Text>
+              </View>
+            ) : null}
+
             <Field
               label="Webhook secret"
               autoCapitalize="none"
