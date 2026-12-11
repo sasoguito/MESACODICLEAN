@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
-import { Modal, Pressable, ScrollView, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { useEffect, useRef, type ReactNode } from "react";
+import { Modal, Platform, Pressable, ScrollView, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { sheetKeyAction } from "@/ui/sheetKeys";
 import { color, fontFamily, radius, shadow, space, type as typography } from "@/ui/theme";
 
 export function Sheet({
@@ -12,6 +13,8 @@ export function Sheet({
   accessibilityLabel,
   style,
   fullscreen = false,
+  /** En web: Enter dispara esta acción (botón primario de la hoja). */
+  onEnter,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -21,8 +24,47 @@ export function Sheet({
   style?: StyleProp<ViewStyle>;
   /** Pantalla completa (alta/edición). Por defecto hoja inferior. */
   fullscreen?: boolean;
+  onEnter?: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const openerRef = useRef<Element | null>(null);
+
+  useEffect(() => {
+    if (!visible || Platform.OS !== "web" || typeof document === "undefined") return;
+
+    openerRef.current = document.activeElement;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const action = sheetKeyAction(event.key, {
+        hasPrimary: Boolean(onEnter),
+        targetTag: target?.tagName,
+        contentEditable: Boolean(target?.isContentEditable),
+      });
+      if (action === "close") {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (action === "primary" && onEnter) {
+        event.preventDefault();
+        onEnter();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      const opener = openerRef.current;
+      if (opener && typeof (opener as HTMLElement).focus === "function") {
+        try {
+          (opener as HTMLElement).focus();
+        } catch {
+          // ignore focus restore failures
+        }
+      }
+    };
+  }, [visible, onClose, onEnter]);
 
   if (fullscreen) {
     return (

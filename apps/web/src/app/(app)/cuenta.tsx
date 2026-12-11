@@ -1,6 +1,6 @@
 import { router, useFocusEffect, type Href } from "expo-router";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { Alert, Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { Pressable, ScrollView, Switch, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import type {
@@ -72,6 +72,8 @@ export default function AccountScreen() {
   const [productCount, setProductCount] = useState(0);
   const [confirmSeed, setConfirmSeed] = useState(false);
   const [seeding, setSeeding] = useState(false);
+  const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   const load = useCallback(() => {
     if (!profile || profile.user.role !== "owner") return undefined;
@@ -248,22 +250,15 @@ export default function AccountScreen() {
   }
 
   async function exit() {
-    await signOut();
-    router.replace("/login");
-  }
-
-  function confirmSignOut() {
-    const run = () => {
-      void exit();
-    };
-    if (Platform.OS === "web") {
-      if (typeof window !== "undefined" && window.confirm("¿Cerrar sesión en este dispositivo?")) run();
-      return;
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOut();
+      setConfirmSignOutOpen(false);
+      router.replace("/login");
+    } finally {
+      setSigningOut(false);
     }
-    Alert.alert("Cerrar sesión", "Saldrás de MESA en este dispositivo.", [
-      { text: "Cancelar", style: "cancel" },
-      { text: "Cerrar sesión", style: "destructive", onPress: run },
-    ]);
   }
 
   const peyReady = Boolean(onboarding?.pey.linked || onboarding?.pey.clabe_configured);
@@ -482,9 +477,37 @@ export default function AccountScreen() {
           <Text style={[typography.caption, { color: color.muted }]}>
             Sales de MESA solo en este dispositivo.
           </Text>
-          <ActionButton tone="outline" label="Cerrar sesión" onPress={confirmSignOut} />
+          <ActionButton
+            tone="outline"
+            label="Cerrar sesión"
+            onPress={() => setConfirmSignOutOpen(true)}
+          />
         </Section>
       </ScrollView>
+
+      <Sheet
+        visible={confirmSignOutOpen}
+        onClose={() => {
+          if (signingOut) return;
+          setConfirmSignOutOpen(false);
+        }}
+        onEnter={() => void exit()}
+        title="Cerrar sesión"
+        accessibilityLabel="Confirmar cerrar sesión">
+        <Text style={typography.body}>Saldrás de MESA en este dispositivo.</Text>
+        <ActionButton
+          tone="danger"
+          label="Cerrar sesión"
+          disabled={signingOut}
+          onPress={() => void exit()}
+        />
+        <ActionButton
+          tone="outline"
+          label="Cancelar"
+          disabled={signingOut}
+          onPress={() => setConfirmSignOutOpen(false)}
+        />
+      </Sheet>
 
       <Sheet
         visible={Boolean(pendingDeactivate)}
