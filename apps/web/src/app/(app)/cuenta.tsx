@@ -16,7 +16,7 @@ import { AccountSecuritySheet } from "@/features/account/AccountSecuritySheet";
 import { EditProfileSheet } from "@/features/account/EditProfileSheet";
 import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
 import { isDayOpen } from "@/logic/money";
-import { codiReadiness, peyPhaseSummary } from "@/logic/codiReadiness";
+import { codiReadiness, PEY_PENDING_CLABE_BANNER, peyPhaseSummary } from "@/logic/codiReadiness";
 import { canChangeMode } from "@/logic/modeRules";
 import { dedupeNotifications } from "@/logic/notificationsDedupe";
 import { validateStallForm } from "@/logic/stallForm";
@@ -489,11 +489,21 @@ export default function AccountScreen() {
             </Section>
 
             <Section title="Cobros con Pey">
-              <Text style={typography.body}>{onboarding?.state_label ?? "Pey sin configurar"}</Text>
+              <Text style={typography.body}>
+                {peyPendingClabe
+                  ? PEY_PENDING_CLABE_BANNER
+                  : (onboarding?.state_label ?? "Pey sin configurar")}
+              </Text>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[8] }}>
                 <Pill
-                  label={onboarding?.pey.api_key_configured ? "API key" : "Sin API key"}
-                  tone={onboarding?.pey.api_key_configured ? "ok" : "warn"}
+                  label={
+                    peyPendingClabe || onboarding?.pey.api_key_configured
+                      ? "API key"
+                      : "Sin API key"
+                  }
+                  tone={
+                    peyPendingClabe || onboarding?.pey.api_key_configured ? "ok" : "warn"
+                  }
                 />
                 <Pill
                   label={peyReady ? "CLABE" : peyPendingClabe ? "CLABE en validación" : "Sin CLABE"}
@@ -505,7 +515,7 @@ export default function AccountScreen() {
                 />
               </View>
               <Text style={[typography.body, { color: peyPendingClabe ? color.warn : color.muted }]}>
-                {peySummary}
+                {peyPendingClabe ? PEY_PENDING_CLABE_BANNER : peySummary}
               </Text>
               <ActionButton
                 tone="codi"

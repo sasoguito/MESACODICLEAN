@@ -22,8 +22,7 @@ export const CODI_MSG_PENDING_CLABE_EMPLOYEE =
 export const INVENTORY_CONFLICT_MSG =
   "No se pudo cobrar. Revisa el inventario de los productos del carrito.";
 export const PEY_PENDING_CLABE_BANNER =
-  "Pey vinculado · CLABE en validación (CoDi se activará al aprobarse)";
-
+  "CLABE en validación bancaria (hasta 5 días hábiles)";
 /** Tras un fallo de CoDi, el empleado no insiste durante 5 minutos. */
 export const CODI_EMPLOYEE_COOLDOWN_MS = 5 * 60_000;
 
