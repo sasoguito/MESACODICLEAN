@@ -12,15 +12,15 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { warmUp } from "@/api/client";
 import { SessionProvider, useSession } from "@/auth/session";
-import { BootLoading } from "@/features/net/BootLoading";
 import { ServerWakeHost } from "@/features/net/ServerWakeHost";
 import { OfflineSyncHost } from "@/features/sell/OfflineSyncHost";
+import { BootScreen, dismissHtmlBootSplash } from "@/ui/BootScreen";
 import { color } from "@/ui/theme";
 
 SplashScreen.preventAutoHideAsync();
 
 function RootStack() {
-  const { ready } = useSession();
+  const { ready, retryBoot } = useSession();
   const [fontsLoaded] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
@@ -33,13 +33,20 @@ function RootStack() {
   }, []);
 
   useEffect(() => {
-    // Oculta el splash nativo en cuanto hay algo que pintar (BootLoading o app).
-    if (fontsLoaded) void SplashScreen.hideAsync();
-  }, [fontsLoaded]);
+    // Quita splash nativo y el HTML en cuanto hay BootScreen (no esperes fuentes).
+    dismissHtmlBootSplash();
+    void SplashScreen.hideAsync();
+  }, []);
 
   if (!ready || !fontsLoaded) {
-    // En arranque mostramos "Despertando…" de inmediato (Render free); no esperar el banner de 4 s.
-    return <BootLoading waking fontsReady={Boolean(fontsLoaded)} />;
+    return (
+      <BootScreen
+        onRetry={() => {
+          void warmUp();
+          void retryBoot();
+        }}
+      />
+    );
   }
 
   return (
