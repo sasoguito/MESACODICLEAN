@@ -303,7 +303,25 @@ export default function SellScreen() {
         await celebratePaid(result.sale);
       }
     } catch (err) {
-      flow.setError(err instanceof ApiError ? err.message : "No se pudo crear el cobro CoDi.");
+      if (typeof __DEV__ !== "undefined" && __DEV__ && err instanceof ApiError) {
+        // Captura de detalle crudo para mapear códigos reales en errorCopy (F22).
+        console.warn("[mesa] chargeCodi error", err.status, err.code, err.message);
+      }
+      const peyish =
+        err instanceof ApiError &&
+        (err.code === "PEY_NOT_CONFIGURED" ||
+          err.code === "PEY_NOT_READY" ||
+          err.code === "CODI_NOT_READY" ||
+          err.code === "CODI_NOT_CONFIGURED" ||
+          err.code === "CLABE_REQUIRED" ||
+          err.code === "WEBHOOK_SECRET_REQUIRED");
+      flow.setError(
+        peyish
+          ? "CoDi no está listo. Pide al dueño terminar la conexión con Pey en Cuenta."
+          : err instanceof ApiError
+            ? err.message
+            : "No se pudo crear el cobro CoDi.",
+      );
       void hapticError();
     }
   }
