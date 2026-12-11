@@ -9,6 +9,7 @@ import { PRODUCT_ARCHIVE_SUPPORTED, productRemoved } from "@/logic/capabilities"
 import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
 import { pickCompressedSquarePhoto, takeCompressedSquarePhoto } from "@/logic/image";
 import { pesosToCents } from "@/logic/money";
+import { formatStockLabel } from "@/logic/text";
 import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState } from "@/ui/ErrorState";
 import { Money } from "@/ui/Money";
@@ -313,8 +314,10 @@ export default function ProductsScreen() {
     }
   }
 
+  const stallCount = stalls.filter((stall) => stall.is_active).length || stalls.length;
   const stockOf = (product: string) =>
     stock.filter((item) => item.product_id === product).reduce((sum, item) => sum + item.quantity, 0);
+  const stockLabel = (product: string) => formatStockLabel(stockOf(product), stallCount);
 
   return (
     <Screen>
@@ -520,25 +523,29 @@ export default function ProductsScreen() {
                 </Pressable>
               ))}
             </ScrollView>
-            {products.map((product) => (
-              <Pressable
-                key={product.id}
-                accessibilityRole="button"
-                onPress={() => setProductId(product.id)}
-                style={{
-                  padding: space[12],
-                  borderRadius: radius.control,
-                  backgroundColor: product.id === productId ? color.ink : color.surface,
-                }}>
-                <Text
+            {products.map((product) => {
+              const label = stockLabel(product.id);
+              return (
+                <Pressable
+                  key={product.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${product.name}, ${label}`}
+                  onPress={() => setProductId(product.id)}
                   style={{
-                    color: product.id === productId ? color.bg : color.ink,
-                    fontFamily: fontFamily.semibold,
+                    padding: space[12],
+                    borderRadius: radius.control,
+                    backgroundColor: product.id === productId ? color.ink : color.surface,
                   }}>
-                  {product.name} · {stockOf(product.id)}
-                </Text>
-              </Pressable>
-            ))}
+                  <Text
+                    style={{
+                      color: product.id === productId ? color.bg : color.ink,
+                      fontFamily: fontFamily.semibold,
+                    }}>
+                    {product.name} · {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
             {mode === "caja" ? (
               <>
                 <Field label="Cajas" keyboardType="number-pad" value={boxes} onChangeText={setBoxes} />

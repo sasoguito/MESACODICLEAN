@@ -32,6 +32,7 @@ import {
   type SalesPeriod,
 } from "@/logic/salesPeriod";
 import { WeeklyCutsPanel } from "@/features/sales/WeeklyCutsPanel";
+import { pluralize } from "@/logic/text";
 import { loadWhatsAppPrefs, waMeUrl } from "@/logic/whatsappPrefs";
 import { BarChart } from "@/ui/BarChart";
 import { EmptyState } from "@/ui/EmptyState";
@@ -339,7 +340,9 @@ export default function SalesScreen() {
 
             {summary ? (
               <Text style={[typography.caption, { color: color.muted }]}>
-                {bounds.label}: {summary.sales.sales_count} ventas · {formatCents(summary.sales.total_cents)}
+                {bounds.label}: {summary.sales.sales_count}{" "}
+                {pluralize(summary.sales.sales_count, "venta", "ventas")} ·{" "}
+                {formatCents(summary.sales.total_cents)}
                 {summary.sales.por_conciliar_count
                   ? ` · ${summary.sales.por_conciliar_count} por conciliar`
                   : ""}

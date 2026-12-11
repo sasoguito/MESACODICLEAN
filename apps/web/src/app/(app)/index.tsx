@@ -15,6 +15,7 @@ import { formatCents } from "@/logic/money";
 import { bestDay, byRecentDays } from "@/logic/salesAnalytics";
 import { dayBoundsIso, lastDaysBounds, mxYmd } from "@/logic/salesPeriod";
 import { homeTitle } from "@/logic/tabs";
+import { pluralize } from "@/logic/text";
 import { BarChart } from "@/ui/BarChart";
 import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState } from "@/ui/ErrorState";
@@ -398,7 +399,7 @@ export default function HomeScreen() {
             <>
               <Money cents={report.sales.total_cents} size="display" />
               <Text style={[typography.caption, { color: color.muted }]}>
-                {salesCount} {salesCount === 1 ? "venta" : "ventas"}
+                Hoy: {salesCount} {pluralize(salesCount, "venta", "ventas")}
               </Text>
               <View style={{ flexDirection: "row", gap: space[12], marginTop: space[8] }}>
                 <View style={{ flex: 1, gap: 2 }}>
@@ -461,7 +462,7 @@ export default function HomeScreen() {
             <Ionicons name="alert-circle" size={22} color={color.warn} />
             <View style={{ flex: 1 }}>
               <Text style={[typography.label, { color: color.warn }]}>
-                {porConciliar} {porConciliar === 1 ? "venta por conciliar" : "ventas por conciliar"}
+                {porConciliar} {pluralize(porConciliar, "venta por conciliar", "ventas por conciliar")}
               </Text>
               <Text style={[typography.caption, { color: color.warn }]}>Revisar en Ventas</Text>
             </View>

@@ -3,6 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { CartLine } from "./saleFlowReducer";
+import { pluralize } from "@/logic/text";
 import { ActionButton } from "@/ui/ui";
 import { Money } from "@/ui/Money";
 import { color, fontFamily, radius, shadow, space, type as typography } from "@/ui/theme";
@@ -31,7 +32,7 @@ export function CartBar({
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Cobrar ${count} productos`}
+        accessibilityLabel={`Cobrar ${count} ${pluralize(count, "producto", "productos")}`}
         onPress={onOpenCheckout}
         style={{
           position: "absolute",
@@ -52,7 +53,9 @@ export function CartBar({
           ...shadow.sheet,
         }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={[typography.caption, { color: color.muted }]}>{count} productos</Text>
+          <Text style={[typography.caption, { color: color.muted }]}>
+            {count} {pluralize(count, "producto", "productos")}
+          </Text>
           <Money cents={total} size="h2" />
         </View>
         <View style={{ minWidth: 120 }}>
