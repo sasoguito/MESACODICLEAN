@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { codiReadiness } from "./codiReadiness.ts";
+import { codiReadiness, peyPhaseSummary } from "./codiReadiness.ts";
 import { peyStepsSummary } from "./peySteps.ts";
 
 test("peyStepsSummary: sin faltantes → CoDi listo", () => {
@@ -30,9 +30,8 @@ test("peyStepsSummary: tres pasos con comas y y", () => {
   );
 });
 
-test("peyStepsSummary: encaja con codiReadiness sin onboarding", () => {
-  assert.equal(
-    peyStepsSummary(codiReadiness(null).missing),
-    "Te faltan 3 pasos: API key, CLABE y webhook",
-  );
+test("peyPhaseSummary: sin onboarding no inventa faltantes de API key", () => {
+  const readiness = codiReadiness(null);
+  assert.deepEqual(readiness.missing, []);
+  assert.equal(peyPhaseSummary(readiness.phase, readiness.missing), "Pey sin configurar");
 });

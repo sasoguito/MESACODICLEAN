@@ -215,3 +215,16 @@ test("codiStatus: desconocidos como pending; countdown", () => {
   assert.equal(formatCountdown(65_000), "01:05");
   assert.equal(formatCountdown(-1000), "00:00");
 });
+
+test("codiStatus: mismatch y por_conciliar → needs_reconcile, no paid", () => {
+  assert.equal(normalizeCodiStatus("mismatch"), "needs_reconcile");
+  assert.equal(normalizeCodiStatus("por_conciliar"), "needs_reconcile");
+  assert.equal(
+    isIntentPaid({ status: "mismatch", paid_at: "2026-01-01T00:00:00Z", sale_status: "por_conciliar" }),
+    false,
+  );
+  assert.equal(
+    isIntentPaid({ status: "awaiting", paid_at: null, sale_status: "por_conciliar" }),
+    false,
+  );
+});

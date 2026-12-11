@@ -71,8 +71,17 @@ export function PaySheet({
   const [readiness, setReadiness] = useState<CodiReadiness | null>(null);
   const [onboardingErrorStatus, setOnboardingErrorStatus] = useState<number | null>(null);
   const [checking, setChecking] = useState(!profileSettlesCodi);
+  const [fetchNonce, setFetchNonce] = useState(0);
   // codiBlockNonce fuerza re-render tras un fallo; leemos el bloqueo en módulo.
   const cooldownUntil = codiBlockNonce >= 0 ? getEmployeeCodiBlockedUntil() : 0;
+
+  function retryOnboarding() {
+    readinessCache = null;
+    setChecking(true);
+    setOnboardingErrorStatus(null);
+    setReadiness(null);
+    setFetchNonce((n) => n + 1);
+  }
 
   // Escape en web: captura + ref estable (onBack suele ser inline en vender.tsx).
   const onBackRef = useRef(onBack);
@@ -153,7 +162,7 @@ export function PaySheet({
     return () => {
       alive = false;
     };
-  }, [profileSettlesCodi, profile?.business]);
+  }, [profileSettlesCodi, profile?.business, fetchNonce]);
 
   const decision = decideCodiAvailability({
     role,
@@ -164,6 +173,7 @@ export function PaySheet({
     cooldownUntil,
   });
 
+  const networkUnknown = decision.reason === "network_unknown";
   const codiBlocked =
     !decision.available && decision.reason !== "network_unknown" && decision.reason !== "pending";
 
@@ -262,7 +272,13 @@ export function PaySheet({
           {checking ? (
             <Text style={[typography.caption, { color: color.muted }]}>Revisando CoDi…</Text>
           ) : null}
-          {codiBlocked ? (
+          {networkUnknown && !checking ? (
+            <>
+              <Text style={typography.body}>No se pudo consultar Pey</Text>
+              <ActionButton tone="outline" label="Reintentar" onPress={retryOnboarding} />
+              <ActionButton tone="codi" label="Cobrar con CoDi" disabled={checking} onPress={onChargeCodi} />
+            </>
+          ) : codiBlocked ? (
             <>
               {decision.reason === "pending_clabe" || readiness?.phase === "pending_clabe" ? (
                 <Text style={typography.body}>{codiUnavailableCopy(role, "pending_clabe")}</Text>

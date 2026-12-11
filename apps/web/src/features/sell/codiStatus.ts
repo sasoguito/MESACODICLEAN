@@ -2,24 +2,34 @@ import type { PaymentIntentOut } from "@/api/types";
 
 /**
  * Status de payment intents: el OpenAPI los tipa como `string` libre.
- * Preguntar al dueño del backend el enum real; en la práctica hemos visto
- * `pending`, `paid` y `expired`. Cualquier valor desconocido se trata como
- * `pending` para seguir el polling y no ocultar el QR por error.
+ * `mismatch` / `por_conciliar` → needs_reconcile (pago llegó, falta conciliar).
+ * Desconocidos → `pending` para seguir el polling.
  */
-export type CodiUiStatus = "pending" | "paid" | "expired";
+export type CodiUiStatus = "pending" | "paid" | "expired" | "needs_reconcile";
 
 export function normalizeCodiStatus(status: string): CodiUiStatus {
   const value = status.trim().toLowerCase();
   if (value === "paid" || value === "succeeded" || value === "completed") return "paid";
   if (value === "expired" || value === "timeout") return "expired";
+  if (value === "mismatch" || value === "por_conciliar") return "needs_reconcile";
   // pending, created, waiting, processing, unknown…
   return "pending";
 }
 
 export function isIntentPaid(intent: Pick<PaymentIntentOut, "status" | "paid_at" | "sale_status">): boolean {
+  const saleStatus = (intent.sale_status || "").toLowerCase();
+  if (saleStatus === "por_conciliar") return false;
+  if (normalizeCodiStatus(intent.status) === "needs_reconcile") return false;
   if (intent.paid_at) return true;
-  if (intent.sale_status && intent.sale_status.toLowerCase() === "paid") return true;
+  if (saleStatus === "paid") return true;
   return normalizeCodiStatus(intent.status) === "paid";
+}
+
+export function intentNeedsReconcile(
+  intent: Pick<PaymentIntentOut, "status" | "sale_status">,
+): boolean {
+  if (normalizeCodiStatus(intent.status) === "needs_reconcile") return true;
+  return (intent.sale_status || "").toLowerCase() === "por_conciliar";
 }
 
 export function isIntentExpired(

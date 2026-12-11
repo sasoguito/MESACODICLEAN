@@ -5,6 +5,7 @@ import { ApiError, mesa } from "@/api/client";
 import type { PaymentIntentOut } from "@/api/types";
 import {
   formatCountdown,
+  intentNeedsReconcile,
   isIntentExpired,
   isIntentPaid,
   isNetworkishError,
@@ -75,10 +76,17 @@ export function CodiSheet({
 
   const expired = isIntentExpired(intent, now);
   const paid = isIntentPaid(intent);
-  const uiStatus = paid ? "paid" : expired ? "expired" : normalizeCodiStatus(intent.status);
+  const needsReconcile = intentNeedsReconcile(intent);
+  const uiStatus = paid
+    ? "paid"
+    : expired
+      ? "expired"
+      : needsReconcile
+        ? "needs_reconcile"
+        : normalizeCodiStatus(intent.status);
   const msLeft = msUntilExpiry(intent.expires_at, now);
   const countdown = msLeft === null ? null : formatCountdown(msLeft);
-  const stopReason = paid || expired || uiStatus === "expired";
+  const stopReason = paid || expired || uiStatus === "expired" || uiStatus === "needs_reconcile";
 
   async function verifyOnce(): Promise<"ok" | "network" | "fatal"> {
     if (inFlight.current) return "ok";
@@ -192,6 +200,16 @@ export function CodiSheet({
 
       {expired || uiStatus === "expired" ? (
         <Banner tone="error" text="El QR venció" />
+      ) : uiStatus === "needs_reconcile" ? (
+        <>
+          <Text style={[typography.label, { color: color.ink, textAlign: "center" }]}>
+            Pago recibido, falta conciliar
+          </Text>
+          <Banner
+            tone="error"
+            text="Avisa al dueño: el pago llegó con monto distinto o sin stock. Revisa Ventas → Por conciliar."
+          />
+        </>
       ) : (
         <Text style={[typography.label, { color: color.ink, textAlign: "center" }]}>
           {countdown ? `Esperando el pago… ${countdown}` : "Esperando el pago…"}
@@ -203,7 +221,7 @@ export function CodiSheet({
 
       {expired || uiStatus === "expired" ? (
         <ActionButton label="Generar nuevo QR" onPress={() => void onRenewQr()} />
-      ) : (
+      ) : uiStatus === "needs_reconcile" ? null : (
         <ActionButton label={busy ? "Verificando…" : "Ya pagué, verificar"} onPress={() => void manualVerify()} />
       )}
 

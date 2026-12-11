@@ -51,4 +51,12 @@ test("COPY mapea códigos CoDi/Pey a mensajes claros", () => {
     translateApiDetail("INTEGRATION_NOT_READY", 409),
     "Falta terminar la conexión con Pey en Cuenta.",
   );
+  assert.equal(
+    translateApiDetail("PEY_API_KEY_REQUERIDA", 409),
+    "Falta configurar tu API key de Pey en Cuenta",
+  );
+  assert.equal(
+    translateApiDetail("PEY_API_KEY_REQUIRED", 409),
+    "Falta configurar tu API key de Pey en Cuenta",
+  );
 });

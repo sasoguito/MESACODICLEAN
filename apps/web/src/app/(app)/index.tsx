@@ -311,7 +311,10 @@ export default function HomeScreen() {
 
   const title = homeTitle(profile.user.role, profile.business.mode);
   const modeLabel = profile.business.mode === "colaborativo" ? "Colaborativo" : "Solo";
-  const peyReady = Boolean(onboarding?.pey.linked || onboarding?.pey.clabe_configured);
+  const peyReady =
+    profile.business.pey_status === "ready" ||
+    profile.business.codi_ready === true ||
+    (onboarding?.pey.codi_status || "").toUpperCase() === "ACTIVE";
   const salesCount = report?.sales.sales_count ?? 0;
   const porConciliar = report?.sales.por_conciliar_count ?? 0;
   const steps = guideSteps({ productCount: products, peyReady, salesCount });

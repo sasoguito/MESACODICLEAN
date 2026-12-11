@@ -4,6 +4,7 @@ import type {
   AuthResponse,
   BusinessOut,
   CashCutOut,
+  CashCutPreviewOut,
   CodiIntentResponse,
   CoverageOut,
   CreditOut,
@@ -462,6 +463,11 @@ export const mesa = {
   cashCuts(stallId?: string) {
     const query = stallId ? `?stall_id=${stallId}` : "";
     return api<CashCutOut[]>(`/api/v1/cash-cuts${query}`);
+  },
+  cashCutPreview(daySessionId: string) {
+    return api<CashCutPreviewOut>(
+      `/api/v1/cash-cuts/preview?day_session_id=${encodeURIComponent(daySessionId)}`,
+    );
   },
   createCashCut(body: unknown) {
     return api<CashCutOut>("/api/v1/cash-cuts", "POST", body).then(async (created) => {
