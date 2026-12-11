@@ -1,10 +1,11 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { Modal, Pressable, RefreshControl, ScrollView, Switch, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import { BOX_SIZES, CATEGORIES, type ProductOut, type StallOut, type StockLevelOut } from "@/api/types";
+import { useSession } from "@/auth/session";
 import { PRODUCT_ARCHIVE_SUPPORTED, productRemoved } from "@/logic/capabilities";
 import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
 import { pickCompressedSquarePhoto, takeCompressedSquarePhoto } from "@/logic/image";
@@ -22,6 +23,8 @@ import { color, fontFamily, radius, space, type as typography } from "@/ui/theme
 type Segment = "catalogo" | "inventario";
 
 export default function ProductsScreen() {
+  const { profile } = useSession();
+  const isOwner = profile?.user.role === "owner";
   const params = useLocalSearchParams<{ nuevo?: string }>();
   const [segment, setSegment] = useState<Segment>("catalogo");
   const [products, setProducts] = useState<ProductOut[]>([]);
@@ -351,6 +354,16 @@ export default function ProductsScreen() {
             { id: "inventario", label: "Inventario" },
           ]}
         />
+
+        {isOwner ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Ver inventario por puesto"
+            onPress={() => router.push("/inventario")}
+            style={{ minHeight: 44, justifyContent: "center" }}>
+            <Text style={[typography.caption, { color: color.muted }]}>Ver inventario por puesto</Text>
+          </Pressable>
+        ) : null}
 
         {error && !loading ? <ErrorState message={error} onRetry={() => void onRefresh()} /> : null}
         {notice ? <Toast message={notice} onDismiss={() => setNotice("")} /> : null}

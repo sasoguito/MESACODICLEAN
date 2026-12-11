@@ -454,6 +454,13 @@ export default function AccountScreen() {
                 ))
               )}
               <ActionButton tone="outline" label="Agregar puesto" onPress={openAddStall} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Ver inventario por puesto"
+                onPress={() => router.push("/inventario")}
+                style={{ minHeight: 44, justifyContent: "center" }}>
+                <Text style={[typography.caption, { color: color.muted }]}>Ver inventario por puesto</Text>
+              </Pressable>
             </Section>
 
             <Section title="Cobros con Pey">
