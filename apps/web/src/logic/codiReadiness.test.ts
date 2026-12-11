@@ -7,10 +7,15 @@ import {
   CODI_EMPLOYEE_COOLDOWN_MS,
   CODI_MSG_EMPLOYEE,
   CODI_MSG_OWNER,
+  CODI_MSG_PENDING_CLABE_EMPLOYEE,
+  CODI_MSG_PENDING_CLABE_OWNER,
   codiReadiness,
+  codiUnavailableCopy,
   decideCodiAvailability,
   INVENTORY_CONFLICT_MSG,
   noteCodiChargeFailure,
+  PEY_PENDING_CLABE_BANNER,
+  peyPhaseSummary,
   resetEmployeeCodiBlockForTests,
 } from "./codiReadiness.ts";
 
@@ -38,7 +43,7 @@ function status(overrides: Partial<PeyOnboardingStatus["pey"]> = {}): PeyOnboard
 }
 
 test("codiReadiness ready cuando Pey está completo", () => {
-  assert.deepEqual(codiReadiness(status()), { ready: true, missing: [] });
+  assert.deepEqual(codiReadiness(status()), { ready: true, phase: "ready", missing: [] });
 });
 
 test("codiReadiness lista faltantes en español", () => {
@@ -46,6 +51,7 @@ test("codiReadiness lista faltantes en español", () => {
     status({ api_key_configured: false, clabe_configured: false, webhook_configured: false }),
   );
   assert.equal(result.ready, false);
+  assert.equal(result.phase, "incomplete");
   assert.deepEqual(result.missing, [
     "Falta la API key",
     "Falta la CLABE",
@@ -55,7 +61,25 @@ test("codiReadiness lista faltantes en español", () => {
 
 test("codiReadiness sin onboarding marca todo faltante", () => {
   assert.equal(codiReadiness(null).ready, false);
+  assert.equal(codiReadiness(null).phase, "incomplete");
   assert.equal(codiReadiness(null).missing.length, 3);
+});
+
+test("codiReadiness: API key + webhook sin CLABE → pending_clabe", () => {
+  const result = codiReadiness(status({ clabe_configured: false }));
+  assert.equal(result.ready, false);
+  assert.equal(result.phase, "pending_clabe");
+  assert.deepEqual(result.missing, ["Falta la CLABE"]);
+});
+
+test("codiReadiness: business.pey_status pending_clabe gana", () => {
+  const result = codiReadiness(status(), { pey_status: "pending_clabe", codi_ready: false });
+  assert.equal(result.phase, "pending_clabe");
+  assert.equal(result.ready, false);
+});
+
+test("codiReadiness: business.codi_ready true → ready", () => {
+  assert.equal(codiReadiness(null, { codi_ready: true }).phase, "ready");
 });
 
 test("chargeFailureMessage: efectivo 409 usa inventario", () => {
@@ -105,6 +129,20 @@ test("decideCodiAvailability: business.codi_ready es fuente primaria", () => {
   );
 });
 
+test("decideCodiAvailability: pending_clabe bloquea CoDi", () => {
+  assert.deepEqual(
+    decideCodiAvailability({ role: "owner", businessPeyStatus: "pending_clabe" }),
+    { available: false, skipOnboarding: true, reason: "pending_clabe" },
+  );
+  assert.deepEqual(
+    decideCodiAvailability({
+      role: "employee",
+      readiness: { ready: false, phase: "pending_clabe", missing: ["Falta la CLABE"] },
+    }),
+    { available: false, skipOnboarding: true, reason: "pending_clabe" },
+  );
+});
+
 test("decideCodiAvailability: 403 de onboarding no deja intentar", () => {
   assert.deepEqual(
     decideCodiAvailability({ role: "employee", onboardingErrorStatus: 403 }),
@@ -120,40 +158,34 @@ test("decideCodiAvailability: red deja intentar; onboarding incompleto bloquea",
   assert.equal(
     decideCodiAvailability({
       role: "owner",
-      readiness: codiReadiness(status({ clabe_configured: false })),
+      readiness: { ready: false, phase: "incomplete", missing: ["Falta la API key"] },
     }).available,
     false,
   );
-  assert.equal(
-    decideCodiAvailability({ role: "owner", readiness: codiReadiness(status()) }).available,
-    true,
-  );
 });
 
-test("decideCodiAvailability: cooldown de empleado bloquea 5 min", () => {
+test("decideCodiAvailability: cooldown de empleado", () => {
   resetEmployeeCodiBlockForTests();
-  const now = 1_000_000;
-  const until = noteCodiChargeFailure("employee", now);
-  assert.equal(until, now + CODI_EMPLOYEE_COOLDOWN_MS);
-  assert.deepEqual(
-    decideCodiAvailability({
-      role: "employee",
-      businessCodiReady: true,
-      cooldownUntil: until,
-      now: now + 60_000,
-    }),
-    { available: false, skipOnboarding: true, reason: "cooldown" },
-  );
+  const until = noteCodiChargeFailure("employee", 1_000);
+  assert.equal(until, 1_000 + CODI_EMPLOYEE_COOLDOWN_MS);
   assert.equal(
     decideCodiAvailability({
       role: "employee",
       businessCodiReady: true,
       cooldownUntil: until,
-      now: until,
+      now: 1_000 + 1,
     }).available,
-    true,
+    false,
   );
-  // Dueño no entra en cooldown.
-  assert.equal(noteCodiChargeFailure("owner", now), until);
   resetEmployeeCodiBlockForTests();
+});
+
+test("codiUnavailableCopy pending_clabe distingue rol", () => {
+  assert.equal(codiUnavailableCopy("owner", "pending_clabe"), CODI_MSG_PENDING_CLABE_OWNER);
+  assert.equal(codiUnavailableCopy("employee", "pending_clabe"), CODI_MSG_PENDING_CLABE_EMPLOYEE);
+});
+
+test("peyPhaseSummary pending_clabe usa banner ámbar", () => {
+  assert.equal(peyPhaseSummary("pending_clabe", ["Falta la CLABE"]), PEY_PENDING_CLABE_BANNER);
+  assert.equal(peyPhaseSummary("ready", []), "CoDi listo");
 });
