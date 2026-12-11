@@ -487,7 +487,18 @@ export default function SellScreen() {
                 key={stall.id}
                 accessibilityRole="button"
                 accessibilityLabel={stall.name}
-                onPress={() => setStallId(stall.id)}
+                onPress={() => {
+                  setStallId(stall.id);
+                  void (async () => {
+                    try {
+                      const sessions = await mesa.sessions(stall.id);
+                      setSession(sessions.find(isDayOpen) ?? null);
+                      await loadStock(stall.id);
+                    } catch {
+                      await loadStock(stall.id);
+                    }
+                  })();
+                }}
                 style={{
                   paddingHorizontal: 12,
                   paddingVertical: 8,
