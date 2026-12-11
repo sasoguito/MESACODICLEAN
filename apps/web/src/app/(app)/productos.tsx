@@ -43,7 +43,8 @@ export default function ProductsScreen() {
   const [mode, setMode] = useState<"unidad" | "caja">("unidad");
   const [editing, setEditing] = useState<ProductOut | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  /** Producto pendiente de confirmar eliminación (desde el menú ⋯, no desde Editar). */
+  const [pendingDelete, setPendingDelete] = useState<ProductOut | null>(null);
   const [deleteError, setDeleteError] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -164,23 +165,35 @@ export default function ProductsScreen() {
 
   function closeSheet() {
     setSheetOpen(false);
-    setConfirmDelete(false);
     setDeleteError("");
     resetForm();
   }
 
+  function askDelete(product: ProductOut) {
+    setMenuFor(null);
+    setDeleteError("");
+    setPendingDelete(product);
+  }
+
+  function closeDeleteConfirm() {
+    if (deleting) return;
+    setPendingDelete(null);
+    setDeleteError("");
+  }
+
   async function removeProduct() {
-    if (!editing || deleting) return;
+    if (!pendingDelete || deleting) return;
     setDeleting(true);
     setDeleteError("");
     setError("");
-    const target = editing;
+    const target = pendingDelete;
     try {
       await mesa.deleteProduct(target.id);
       setProducts((list) => list.filter((item) => item.id !== target.id));
       setNotice("Producto eliminado");
       void hapticSuccess();
-      closeSheet();
+      setPendingDelete(null);
+      if (editing?.id === target.id) closeSheet();
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "No se pudo eliminar el producto.";
       setDeleteError(message);
@@ -190,16 +203,17 @@ export default function ProductsScreen() {
     }
   }
 
-  async function markEditingSoldOut() {
-    if (!editing || deleting) return;
+  async function markPendingSoldOut() {
+    if (!pendingDelete || deleting) return;
     setDeleting(true);
     setDeleteError("");
     try {
-      const updated = await mesa.markSoldOut(editing.id);
+      const updated = await mesa.markSoldOut(pendingDelete.id);
       setProducts(await mesa.products());
       setNotice(`${updated.name} está agotado.`);
       void hapticLight();
-      closeSheet();
+      setPendingDelete(null);
+      if (editing?.id === updated.id) closeSheet();
     } catch (err) {
       setDeleteError(err instanceof ApiError ? err.message : "No se pudo marcar agotado.");
       void hapticError();
@@ -363,6 +377,12 @@ export default function ProductsScreen() {
               })}
             </ScrollView>
 
+            {products.length > 0 ? (
+              <Text style={[typography.caption, { color: color.muted }]}>
+                El interruptor «En Vender» solo oculta el producto al cobrar; para borrarlo usa ⋯ → Eliminar.
+              </Text>
+            ) : null}
+
             {products.length === 0 ? (
               <View style={{ alignItems: "center", paddingVertical: space[24], gap: space[16] }}>
                 <View
@@ -409,18 +429,23 @@ export default function ProductsScreen() {
                     </Text>
                     <Money cents={product.price_cents} size="body" />
                   </View>
-                  <View style={{ alignItems: "center", gap: 2 }}>
+                  <View style={{ alignItems: "center", gap: 2, maxWidth: 88 }}>
                     <Switch
                       accessibilityLabel={
-                        product.is_available ? `Disponible, ${product.name}` : `Agotado, ${product.name}`
+                        product.is_available
+                          ? `Disponible en Vender, ${product.name}`
+                          : `Agotado, oculto en Vender, ${product.name}`
                       }
+                      accessibilityHint="Actívalo para mostrarlo en Vender. No borra el producto."
                       value={product.is_available}
                       disabled={togglingId === product.id}
                       onValueChange={(next) => void toggle(product, next)}
                       trackColor={{ false: color.line, true: color.okSoft }}
                       thumbColor={product.is_available ? color.ok : color.muted}
                     />
-                    <Text style={typography.caption}>{product.is_available ? "Disponible" : "Agotado"}</Text>
+                    <Text style={[typography.caption, { textAlign: "center" }]}>
+                      {product.is_available ? "En Vender" : "Oculto"}
+                    </Text>
                   </View>
                   <Pressable
                     accessibilityRole="button"
@@ -610,65 +635,27 @@ export default function ProductsScreen() {
           })}
         </View>
         <ActionButton label={editing ? "Guardar cambios" : "Guardar producto"} onPress={saveProduct} />
-        {editing ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Eliminar producto"
-            disabled={deleting}
-            onPress={() => {
-              setDeleteError("");
-              setConfirmDelete(true);
-            }}
-            style={{
-              minHeight: 48,
-              alignItems: "center",
-              justifyContent: "center",
-              marginTop: space[8],
-              opacity: deleting ? 0.55 : 1,
-            }}>
-            <Text style={[typography.label, { color: color.danger, fontFamily: fontFamily.semibold }]}>
-              Eliminar producto
-            </Text>
-          </Pressable>
-        ) : null}
       </Sheet>
 
       <Sheet
-        visible={confirmDelete && Boolean(editing)}
-        onClose={() => {
-          if (deleting) return;
-          setConfirmDelete(false);
-          setDeleteError("");
-        }}
+        visible={Boolean(pendingDelete)}
+        onClose={closeDeleteConfirm}
         title="Eliminar producto"
         accessibilityLabel="Confirmar eliminar producto">
         <Text style={typography.body}>
-          ¿Eliminar {editing?.name}? Las ventas anteriores se conservan. No se puede deshacer.
+          ¿Eliminar {pendingDelete?.name}? Las ventas anteriores se conservan. No se puede deshacer.
         </Text>
         {deleteError ? <Banner tone="error" text={deleteError} /> : null}
-        <ActionButton
-          tone="danger"
-          label="Eliminar"
-          disabled={deleting}
-          onPress={removeProduct}
-        />
+        <ActionButton tone="danger" label="Eliminar" disabled={deleting} onPress={removeProduct} />
         {deleteError ? (
           <ActionButton
             tone="outline"
             label="Marcar agotado"
             disabled={deleting}
-            onPress={markEditingSoldOut}
+            onPress={markPendingSoldOut}
           />
         ) : null}
-        <ActionButton
-          tone="outline"
-          label="Cancelar"
-          disabled={deleting}
-          onPress={() => {
-            setConfirmDelete(false);
-            setDeleteError("");
-          }}
-        />
+        <ActionButton tone="outline" label="Cancelar" disabled={deleting} onPress={closeDeleteConfirm} />
       </Sheet>
 
       <Modal visible={Boolean(menuFor)} transparent animationType="fade" onRequestClose={() => setMenuFor(null)}>
@@ -703,6 +690,26 @@ export default function ProductsScreen() {
               }}>
               <Ionicons name="create-outline" size={20} color={color.ink} />
               <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>Editar</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Eliminar producto"
+              onPress={() => {
+                if (menuFor) askDelete(menuFor);
+              }}
+              style={{
+                minHeight: 52,
+                borderRadius: radius.control,
+                backgroundColor: color.dangerSoft,
+                alignItems: "center",
+                justifyContent: "center",
+                flexDirection: "row",
+                gap: space[8],
+              }}>
+              <Ionicons name="trash-outline" size={20} color={color.danger} />
+              <Text style={[typography.label, { fontFamily: fontFamily.semibold, color: color.danger }]}>
+                Eliminar
+              </Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
