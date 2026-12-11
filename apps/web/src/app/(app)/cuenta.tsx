@@ -16,12 +16,13 @@ import { EditProfileSheet } from "@/features/account/EditProfileSheet";
 import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
 import { isDayOpen } from "@/logic/money";
 import { canChangeMode } from "@/logic/modeRules";
+import { validateStallForm } from "@/logic/stallForm";
 import { canDeactivateStall } from "@/logic/stallRules";
 import { WHATSAPP_TESTED_LABEL, loadWhatsAppPrefs } from "@/logic/whatsappPrefs";
 import { Pill } from "@/ui/Pill";
 import { Sheet } from "@/ui/Sheet";
 import { Toast } from "@/ui/Toast";
-import { ActionButton, Avatar, Banner, Screen, Title } from "@/ui/ui";
+import { ActionButton, Avatar, Banner, Field, Screen, Title } from "@/ui/ui";
 import { color, fontFamily, radius, space, type as typography } from "@/ui/theme";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -74,6 +75,11 @@ export default function AccountScreen() {
   const [seeding, setSeeding] = useState(false);
   const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [addStallOpen, setAddStallOpen] = useState(false);
+  const [stallName, setStallName] = useState("");
+  const [stallAddress, setStallAddress] = useState("");
+  const [stallFormError, setStallFormError] = useState("");
+  const [savingStall, setSavingStall] = useState(false);
 
   const load = useCallback(() => {
     if (!profile || profile.user.role !== "owner") return undefined;
@@ -207,6 +213,42 @@ export default function AccountScreen() {
       void hapticError();
     } finally {
       setSeeding(false);
+    }
+  }
+
+  function openAddStall() {
+    setStallName("");
+    setStallAddress("");
+    setStallFormError("");
+    setAddStallOpen(true);
+  }
+
+  async function saveStall() {
+    if (savingStall) return;
+    const check = validateStallForm({
+      name: stallName,
+      address: stallAddress,
+      activeNames: stalls.filter((item) => item.is_active).map((item) => item.name),
+    });
+    if (!check.ok) {
+      setStallFormError(check.error);
+      return;
+    }
+    setSavingStall(true);
+    setStallFormError("");
+    setError("");
+    try {
+      await mesa.createStall({ name: check.name, address: check.address });
+      const list = await mesa.stalls();
+      setStalls(list);
+      setAddStallOpen(false);
+      setNotice("Puesto agregado");
+      void hapticSuccess();
+    } catch (err) {
+      setStallFormError(err instanceof ApiError ? err.message : "No se pudo crear el puesto.");
+      void hapticError();
+    } finally {
+      setSavingStall(false);
     }
   }
 
@@ -407,6 +449,7 @@ export default function AccountScreen() {
                   </View>
                 ))
               )}
+              <ActionButton tone="outline" label="Agregar puesto" onPress={openAddStall} />
             </Section>
 
             <Section title="Cobros con Pey">
@@ -604,6 +647,31 @@ export default function AccountScreen() {
           label="Cancelar"
           disabled={seeding}
           onPress={() => setConfirmSeed(false)}
+        />
+      </Sheet>
+
+      <Sheet
+        visible={addStallOpen}
+        onClose={() => {
+          if (savingStall) return;
+          setAddStallOpen(false);
+        }}
+        title="Agregar puesto"
+        accessibilityLabel="Agregar puesto">
+        <Field label="Nombre" value={stallName} onChangeText={setStallName} autoFocus />
+        <Field
+          label="Dirección (opcional)"
+          value={stallAddress}
+          onChangeText={setStallAddress}
+          placeholder="Calle y colonia"
+        />
+        {stallFormError ? <Banner tone="error" text={stallFormError} /> : null}
+        <ActionButton label="Guardar puesto" disabled={savingStall} onPress={() => void saveStall()} />
+        <ActionButton
+          tone="outline"
+          label="Cancelar"
+          disabled={savingStall}
+          onPress={() => setAddStallOpen(false)}
         />
       </Sheet>
 
