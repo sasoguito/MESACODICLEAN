@@ -181,48 +181,67 @@ export function PaySheet({
 
       {method === "efectivo" ? (
         <>
-          <Field
-            label="Efectivo recibido"
-            keyboardType="decimal-pad"
-            value={received}
-            onChangeText={onChangeReceived}
-            placeholder={formatCents(total)}
-          />
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[8] }}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Denominación Exacto"
-              onPress={() => onChangeReceived(exactPesos)}
-              style={{
-                paddingHorizontal: space[12],
-                paddingVertical: space[8],
-                borderRadius: radius.control,
-                backgroundColor: color.surface,
-              }}>
-              <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>Exacto</Text>
-            </Pressable>
-            {rules.cashQuick.map((pesos) => (
+          <View
+            style={{
+              gap: space[8],
+              padding: space[12],
+              borderRadius: radius.card,
+              borderWidth: 1,
+              borderColor: color.line,
+              backgroundColor: color.surface,
+            }}>
+            <Field
+              label="Efectivo recibido"
+              keyboardType="decimal-pad"
+              value={received}
+              onChangeText={onChangeReceived}
+              placeholder={formatCents(total)}
+            />
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[8] }}>
               <Pressable
-                key={pesos}
                 accessibilityRole="button"
-                accessibilityLabel={`Denominación ${pesos}`}
-                onPress={() => onChangeReceived(String(Math.max(pesos, Math.ceil(total / 100))))}
+                accessibilityLabel="Denominación Exacto"
+                onPress={() => onChangeReceived(exactPesos)}
                 style={{
                   paddingHorizontal: space[12],
                   paddingVertical: space[8],
                   borderRadius: radius.control,
-                  backgroundColor: color.surface,
+                  backgroundColor: color.bg,
                 }}>
-                <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>${pesos}</Text>
+                <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>Exacto</Text>
               </Pressable>
-            ))}
+              {rules.cashQuick.map((pesos) => (
+                <Pressable
+                  key={pesos}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Denominación ${pesos}`}
+                  onPress={() => onChangeReceived(String(Math.max(pesos, Math.ceil(total / 100))))}
+                  style={{
+                    paddingHorizontal: space[12],
+                    paddingVertical: space[8],
+                    borderRadius: radius.control,
+                    backgroundColor: color.bg,
+                  }}>
+                  <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>${pesos}</Text>
+                </Pressable>
+              ))}
+            </View>
           </View>
           {change !== null && receivedCents !== null ? (
-            <Text
-              accessibilityLabel={`Pagas con ${formatCents(receivedCents)}. Tu cambio es ${formatCents(change)}`}
-              style={[typography.body, typography.money, { color: color.ok, fontSize: 16, fontFamily: fontFamily.semibold }]}>
-              {`Pagas con ${formatCents(receivedCents)} · Tu cambio es ${formatCents(change)}`}
-            </Text>
+            <View
+              style={{
+                gap: space[4],
+                padding: space[12],
+                borderRadius: radius.card,
+                backgroundColor: color.okSoft,
+              }}>
+              <Text style={[typography.caption, { color: color.muted }]}>Tu cambio</Text>
+              <Text
+                accessibilityLabel={`Pagas con ${formatCents(receivedCents)}. Tu cambio es ${formatCents(change)}`}
+                style={[typography.h2, typography.money, { color: color.ok, fontFamily: fontFamily.semibold }]}>
+                {`Pagas con ${formatCents(receivedCents)} · Tu cambio es ${formatCents(change)}`}
+              </Text>
+            </View>
           ) : null}
           <ActionButton label={`Cobrar ${formatCents(total)}`} onPress={onChargeCash} />
         </>

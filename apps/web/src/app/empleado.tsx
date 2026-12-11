@@ -6,14 +6,16 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ApiError, mesa } from "@/api/client";
 import { useSession } from "@/auth/session";
 import { formatEmployeeCodeInput, isEmployeeCodeShape } from "@/logic/employeeCode";
+import { hasOwnerSession, ownerSessionOverwriteCopy } from "@/logic/employeeLoginGuard";
 import { ActionButton, BackButton, Banner, Field, Screen, Title } from "@/ui/ui";
 import { color, fontFamily, space, type as typography } from "@/ui/theme";
 
 export default function EmployeeLoginScreen() {
   const insets = useSafeAreaInsets();
-  const { signIn } = useSession();
+  const { profile, signIn, signOut } = useSession();
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
+  const ownerActive = hasOwnerSession(profile);
 
   async function enter() {
     setError("");
@@ -28,6 +30,15 @@ export default function EmployeeLoginScreen() {
       router.replace("/vender");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo entrar.");
+    }
+  }
+
+  async function closeOwnerSession() {
+    setError("");
+    try {
+      await signOut();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo cerrar la sesión de dueño.");
     }
   }
 
@@ -53,6 +64,16 @@ export default function EmployeeLoginScreen() {
           </Text>
         </View>
         <Banner text="MESA no toca el dinero. El cobro CoDi llega a la cuenta del negocio." />
+        {ownerActive ? (
+          <>
+            <Banner text={ownerSessionOverwriteCopy()} />
+            <ActionButton
+              tone="outline"
+              label="Cerrar sesión de dueño"
+              onPress={() => void closeOwnerSession()}
+            />
+          </>
+        ) : null}
         {error ? <Banner tone="error" text={error} /> : null}
         <Field
           label="Código"

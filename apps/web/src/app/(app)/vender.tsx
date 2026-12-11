@@ -44,6 +44,7 @@ import {
 } from "@/logic/codiReadiness";
 import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
 import { formatCents, isDayOpen, pesosToCents } from "@/logic/money";
+import { applyQuickIncrement } from "@/logic/quickIncrement";
 import { isStockStale, stockMapFromLevels } from "@/logic/stockCap";
 import { applySaleToStock, type SaleStockLine } from "@/logic/stockMath";
 import { EmptyState } from "@/ui/EmptyState";
@@ -274,9 +275,12 @@ export default function SellScreen() {
   function bumpWithStock(productId: string, delta: number) {
     const opts = stockOpts(productId);
     const before = flow.state.cart.find((line) => line.product.id === productId)?.quantity ?? 0;
-    if (delta > 0 && !opts.stale && opts.stock != null && before >= opts.stock) {
-      const name = products.find((item) => item.id === productId)?.name ?? "este producto";
+    const name = products.find((item) => item.id === productId)?.name ?? "este producto";
+    const { capped } = applyQuickIncrement(before, delta, opts.stock, opts.stale);
+    if (capped && opts.stock != null) {
       setNotice(`Solo quedan ${opts.stock} de ${name}`);
+    }
+    if (delta > 0 && !opts.stale && opts.stock != null && before >= opts.stock) {
       return;
     }
     flow.bump(productId, delta, opts);
