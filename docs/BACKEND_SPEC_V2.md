@@ -122,6 +122,14 @@ Devuelve `[{ key, total_cents, sales_count, cash_cents, codi_cents, card_cents }
 
 ---
 
+## B11 · `codi_ready` visible para todos los roles
+
+En el perfil (`GET /auth/me` o el payload de login), dentro de `business`, agregar `codi_ready: boolean` (API key, CLABE y secreto del webhook completos). El empleado no ve credenciales: solo sabe si puede cobrar con CoDi. Dueño y empleado reciben el mismo booleano.
+
+**Prueba:** empleado con Pey sin conectar recibe `false`; con Pey listo, `true`.
+
+---
+
 ## B10 · Zona horaria del negocio (día civil)
 
 **Problema:** en Render el reloj del servidor es UTC. A las 18:12 de México ya es el día siguiente en UTC, así que "hoy", la llegada y el reporte diario se desfasaban aunque `business.timezone = America/Mexico_City`.
