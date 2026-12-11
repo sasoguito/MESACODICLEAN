@@ -10,7 +10,9 @@ import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { warmUp } from "@/api/client";
 import { SessionProvider, useSession } from "@/auth/session";
+import { BootLoading } from "@/features/net/BootLoading";
 import { ServerWakeHost } from "@/features/net/ServerWakeHost";
 import { OfflineSyncHost } from "@/features/sell/OfflineSyncHost";
 import { color } from "@/ui/theme";
@@ -27,10 +29,18 @@ function RootStack() {
   });
 
   useEffect(() => {
-    if (ready && fontsLoaded) void SplashScreen.hideAsync();
-  }, [ready, fontsLoaded]);
+    void warmUp();
+  }, []);
 
-  if (!ready || !fontsLoaded) return null;
+  useEffect(() => {
+    // Oculta el splash nativo en cuanto hay algo que pintar (BootLoading o app).
+    if (fontsLoaded) void SplashScreen.hideAsync();
+  }, [fontsLoaded]);
+
+  if (!ready || !fontsLoaded) {
+    // En arranque mostramos "Despertando…" de inmediato (Render free); no esperar el banner de 4 s.
+    return <BootLoading waking fontsReady={Boolean(fontsLoaded)} />;
+  }
 
   return (
     <Stack

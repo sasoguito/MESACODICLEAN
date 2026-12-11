@@ -1,27 +1,31 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { subscribeServerWake, warmUp } from "@/api/client";
+import { subscribeServerWake } from "@/api/client";
+import { useSession } from "@/auth/session";
 import { Banner } from "@/ui/ui";
 
-/** Arranca `warmUp()` al montar y muestra el banner si el servidor tarda más de 4 s. */
+/**
+ * Banner de mid-sesión si el servidor tarda (Render free).
+ * El arranque usa `BootLoading` en `_layout`; aquí no se duplica warmUp.
+ */
 export function ServerWakeHost() {
+  const insets = useSafeAreaInsets();
+  const { ready } = useSession();
   const [waking, setWaking] = useState(false);
 
-  useEffect(() => {
-    const unsubscribe = subscribeServerWake(setWaking);
-    void warmUp();
-    return unsubscribe;
-  }, []);
+  useEffect(() => subscribeServerWake(setWaking), []);
 
-  if (!waking) return null;
+  // Durante el boot, BootLoading ya muestra el aviso.
+  if (!ready || !waking) return null;
 
   return (
     <View
       pointerEvents="none"
       style={{
         position: "absolute",
-        top: 48,
+        top: insets.top + 8,
         left: 12,
         right: 12,
         zIndex: 1000,
