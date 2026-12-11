@@ -5,6 +5,7 @@ import { Modal, Pressable, RefreshControl, ScrollView, Switch, Text, View } from
 
 import { ApiError, mesa } from "@/api/client";
 import { BOX_SIZES, CATEGORIES, type ProductOut, type StallOut, type StockLevelOut } from "@/api/types";
+import { PRODUCT_ARCHIVE_SUPPORTED, productRemoved } from "@/logic/capabilities";
 import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
 import { pickCompressedSquarePhoto, takeCompressedSquarePhoto } from "@/logic/image";
 import { pesosToCents } from "@/logic/money";
@@ -182,14 +183,20 @@ export default function ProductsScreen() {
   }
 
   async function removeProduct() {
-    if (!pendingDelete || deleting) return;
+    if (!PRODUCT_ARCHIVE_SUPPORTED || !pendingDelete || deleting) return;
     setDeleting(true);
     setDeleteError("");
     setError("");
     const target = pendingDelete;
     try {
       await mesa.deleteProduct(target.id);
-      setProducts((list) => list.filter((item) => item.id !== target.id));
+      const listAfter = await mesa.products();
+      setProducts(listAfter);
+      if (!productRemoved(listAfter, target.id)) {
+        setDeleteError("No se pudo quitar el producto");
+        void hapticError();
+        return;
+      }
       setNotice("Producto eliminado");
       void hapticSuccess();
       setPendingDelete(null);
@@ -379,7 +386,7 @@ export default function ProductsScreen() {
 
             {products.length > 0 ? (
               <Text style={[typography.caption, { color: color.muted }]}>
-                El interruptor «En Vender» solo oculta el producto al cobrar; para borrarlo usa ⋯ → Eliminar.
+                Si ya no lo vendes, ponlo en Agotado: no aparece en Vender.
               </Text>
             ) : null}
 
@@ -637,26 +644,28 @@ export default function ProductsScreen() {
         <ActionButton label={editing ? "Guardar cambios" : "Guardar producto"} onPress={saveProduct} />
       </Sheet>
 
-      <Sheet
-        visible={Boolean(pendingDelete)}
-        onClose={closeDeleteConfirm}
-        title="Eliminar producto"
-        accessibilityLabel="Confirmar eliminar producto">
-        <Text style={typography.body}>
-          ¿Eliminar {pendingDelete?.name}? Las ventas anteriores se conservan. No se puede deshacer.
-        </Text>
-        {deleteError ? <Banner tone="error" text={deleteError} /> : null}
-        <ActionButton tone="danger" label="Eliminar" disabled={deleting} onPress={removeProduct} />
-        {deleteError ? (
-          <ActionButton
-            tone="outline"
-            label="Marcar agotado"
-            disabled={deleting}
-            onPress={markPendingSoldOut}
-          />
-        ) : null}
-        <ActionButton tone="outline" label="Cancelar" disabled={deleting} onPress={closeDeleteConfirm} />
-      </Sheet>
+      {PRODUCT_ARCHIVE_SUPPORTED ? (
+        <Sheet
+          visible={Boolean(pendingDelete)}
+          onClose={closeDeleteConfirm}
+          title="Eliminar producto"
+          accessibilityLabel="Confirmar eliminar producto">
+          <Text style={typography.body}>
+            ¿Eliminar {pendingDelete?.name}? Las ventas anteriores se conservan. No se puede deshacer.
+          </Text>
+          {deleteError ? <Banner tone="error" text={deleteError} /> : null}
+          <ActionButton tone="danger" label="Eliminar" disabled={deleting} onPress={removeProduct} />
+          {deleteError ? (
+            <ActionButton
+              tone="outline"
+              label="Marcar agotado"
+              disabled={deleting}
+              onPress={markPendingSoldOut}
+            />
+          ) : null}
+          <ActionButton tone="outline" label="Cancelar" disabled={deleting} onPress={closeDeleteConfirm} />
+        </Sheet>
+      ) : null}
 
       <Modal visible={Boolean(menuFor)} transparent animationType="fade" onRequestClose={() => setMenuFor(null)}>
         <Pressable
@@ -691,26 +700,28 @@ export default function ProductsScreen() {
               <Ionicons name="create-outline" size={20} color={color.ink} />
               <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>Editar</Text>
             </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Eliminar producto"
-              onPress={() => {
-                if (menuFor) askDelete(menuFor);
-              }}
-              style={{
-                minHeight: 52,
-                borderRadius: radius.control,
-                backgroundColor: color.dangerSoft,
-                alignItems: "center",
-                justifyContent: "center",
-                flexDirection: "row",
-                gap: space[8],
-              }}>
-              <Ionicons name="trash-outline" size={20} color={color.danger} />
-              <Text style={[typography.label, { fontFamily: fontFamily.semibold, color: color.danger }]}>
-                Eliminar
-              </Text>
-            </Pressable>
+            {PRODUCT_ARCHIVE_SUPPORTED ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Eliminar producto"
+                onPress={() => {
+                  if (menuFor) askDelete(menuFor);
+                }}
+                style={{
+                  minHeight: 52,
+                  borderRadius: radius.control,
+                  backgroundColor: color.dangerSoft,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexDirection: "row",
+                  gap: space[8],
+                }}>
+                <Ionicons name="trash-outline" size={20} color={color.danger} />
+                <Text style={[typography.label, { fontFamily: fontFamily.semibold, color: color.danger }]}>
+                  Eliminar
+                </Text>
+              </Pressable>
+            ) : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Cancelar"
