@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import Principal, get_current_principal
+from app.api.deps import Principal, get_current_principal, require_owner
 from app.api.v1.access import (
     enforce_employee_permission,
     enforce_employee_stall,
@@ -104,7 +104,7 @@ async def list_current_sessions(
 @router.post("/{session_id}/close", response_model=DaySessionOut)
 async def close_day_session(
     session_id: uuid.UUID,
-    principal: Principal = Depends(get_current_principal),
+    principal: Principal = Depends(require_owner),
     db: AsyncSession = Depends(get_db),
 ) -> DaySessionOut:
     session = await db.scalar(
@@ -120,8 +120,6 @@ async def close_day_session(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="SESION_NO_ENCONTRADA",
         )
-    enforce_employee_stall(principal, session.stall_id)
-    enforce_employee_permission(principal, "can_sell", "SIN_PERMISO_VENTA")
 
     if session.status != "open":
         raise HTTPException(
