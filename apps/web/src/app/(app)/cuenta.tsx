@@ -69,6 +69,9 @@ export default function AccountScreen() {
   const [employeesLoadFailed, setEmployeesLoadFailed] = useState(false);
   const [savingMode, setSavingMode] = useState(false);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [productCount, setProductCount] = useState(0);
+  const [confirmSeed, setConfirmSeed] = useState(false);
+  const [seeding, setSeeding] = useState(false);
 
   const load = useCallback(() => {
     if (!profile || profile.user.role !== "owner") return undefined;
@@ -83,8 +86,9 @@ export default function AccountScreen() {
         .then((list) => ({ ok: true as const, list }))
         .catch(() => ({ ok: false as const, list: [] as EmployeeOut[] })),
       mesa.sessions().catch(() => [] as DaySessionOut[]),
+      mesa.products().catch(() => []),
     ])
-      .then(([peyStatus, waStatus, inbox, prefs, stallList, employeeResult, sessionList]) => {
+      .then(([peyStatus, waStatus, inbox, prefs, stallList, employeeResult, sessionList, productList]) => {
         if (!alive) return;
         if (peyStatus) setOnboarding(peyStatus);
         if (waStatus) setWhatsapp(waStatus);
@@ -94,6 +98,7 @@ export default function AccountScreen() {
         setEmployees(employeeResult.list);
         setEmployeesLoadFailed(!employeeResult.ok);
         setOpenSessions(sessionList);
+        setProductCount(productList.length);
       })
       .catch((err: unknown) => {
         if (alive) setError(err instanceof ApiError ? err.message : "No se pudo leer la cuenta.");
@@ -185,12 +190,21 @@ export default function AccountScreen() {
   }
 
   async function seed() {
+    if (seeding) return;
+    setSeeding(true);
     setError("");
     try {
       await mesa.seedDemo();
+      const list = await mesa.products().catch(() => []);
+      setProductCount(list.length);
+      setConfirmSeed(false);
       setNotice("Catálogo demo cargado.");
+      void hapticSuccess();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo cargar el demo.");
+      void hapticError();
+    } finally {
+      setSeeding(false);
     }
   }
 
@@ -351,13 +365,18 @@ export default function AccountScreen() {
                   </Text>
                 </Pressable>
               ) : null}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Cargar catálogo demo"
-                onPress={() => void seed()}
-                style={{ minHeight: 44, justifyContent: "center" }}>
-                <Text style={[typography.caption, { color: color.muted }]}>Cargar catálogo demo</Text>
-              </Pressable>
+              {productCount === 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Cargar catálogo demo"
+                  onPress={() => {
+                    setError("");
+                    setConfirmSeed(true);
+                  }}
+                  style={{ minHeight: 44, justifyContent: "center" }}>
+                  <Text style={[typography.caption, { color: color.muted }]}>Cargar catálogo demo</Text>
+                </Pressable>
+              ) : null}
             </Section>
 
             <Section title="Mis puestos">
@@ -542,6 +561,27 @@ export default function AccountScreen() {
           />
         ) : null}
         <ActionButton tone="outline" label="Entendido" onPress={() => setModeBlock(null)} />
+      </Sheet>
+
+      <Sheet
+        visible={confirmSeed}
+        onClose={() => {
+          if (seeding) return;
+          setConfirmSeed(false);
+        }}
+        title="Cargar catálogo demo"
+        accessibilityLabel="Confirmar catálogo demo">
+        <Text style={typography.body}>
+          Se agregarán productos de ejemplo (papas, plátanos, chicharrones) para probar cobros. Solo
+          úsalo en un negocio vacío.
+        </Text>
+        <ActionButton label="Cargar demo" disabled={seeding} onPress={() => void seed()} />
+        <ActionButton
+          tone="outline"
+          label="Cancelar"
+          disabled={seeding}
+          onPress={() => setConfirmSeed(false)}
+        />
       </Sheet>
 
       {profile.user.role === "owner" ? (
