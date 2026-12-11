@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { PRODUCT_ARCHIVE_SUPPORTED, productRemoved } from "./capabilities.ts";
+
+test("PRODUCT_ARCHIVE_SUPPORTED is false until backend B9", () => {
+  assert.equal(PRODUCT_ARCHIVE_SUPPORTED, false);
+});
+
+test("productRemoved es true si el id ya no está en la lista", () => {
+  assert.equal(productRemoved([{ id: "a" }, { id: "b" }], "c"), true);
+  assert.equal(productRemoved([], "x"), true);
+});
+
+test("productRemoved es false si el id sigue en la lista", () => {
+  assert.equal(productRemoved([{ id: "a" }, { id: "b" }], "a"), false);
+  assert.equal(productRemoved([{ id: "x" }], "x"), false);
+});
