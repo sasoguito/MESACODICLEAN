@@ -66,7 +66,9 @@ export function PaySheet({
 
   // Escape en web: captura + ref estable (onBack suele ser inline en vender.tsx).
   const onBackRef = useRef(onBack);
-  onBackRef.current = onBack;
+  useEffect(() => {
+    onBackRef.current = onBack;
+  }, [onBack]);
 
   useEffect(() => {
     if (Platform.OS !== "web" || typeof document === "undefined") return;
