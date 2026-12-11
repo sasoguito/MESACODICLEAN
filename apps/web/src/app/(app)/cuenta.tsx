@@ -15,8 +15,10 @@ import { useSession } from "@/auth/session";
 import { EditProfileSheet } from "@/features/account/EditProfileSheet";
 import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
 import { isDayOpen } from "@/logic/money";
+import { codiReadiness } from "@/logic/codiReadiness";
 import { canChangeMode } from "@/logic/modeRules";
 import { dedupeNotifications } from "@/logic/notificationsDedupe";
+import { peyStepsSummary } from "@/logic/peySteps";
 import { validateStallForm } from "@/logic/stallForm";
 import { canDeactivateStall } from "@/logic/stallRules";
 import { WHATSAPP_TESTED_LABEL, loadWhatsAppPrefs } from "@/logic/whatsappPrefs";
@@ -306,8 +308,7 @@ export default function AccountScreen() {
   }
 
   const peyReady = Boolean(onboarding?.pey.linked || onboarding?.pey.clabe_configured);
-  const missingClabe = Boolean(onboarding && !onboarding.pey.clabe_configured);
-  const missingWebhook = Boolean(onboarding && !onboarding.pey.webhook_configured);
+  const peySummary = peyStepsSummary(codiReadiness(onboarding).missing);
 
   return (
     <Screen>
@@ -467,12 +468,7 @@ export default function AccountScreen() {
                   tone={onboarding?.pey.webhook_configured ? "ok" : "warn"}
                 />
               </View>
-              {missingClabe ? (
-                <Banner tone="error" text="Falta la CLABE para recibir cobros CoDi en tu cuenta." />
-              ) : null}
-              {missingWebhook ? (
-                <Banner tone="error" text="Falta el secreto del webhook; los pagos no se confirman solos." />
-              ) : null}
+              <Text style={[typography.body, { color: color.muted }]}>{peySummary}</Text>
               <ActionButton
                 tone="codi"
                 label="Asistente Pey"
