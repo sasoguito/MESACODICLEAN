@@ -12,6 +12,7 @@ import type {
   WhatsAppStatusOut,
 } from "@/api/types";
 import { useSession } from "@/auth/session";
+import { AccountSecuritySheet } from "@/features/account/AccountSecuritySheet";
 import { EditProfileSheet } from "@/features/account/EditProfileSheet";
 import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
 import { isDayOpen } from "@/logic/money";
@@ -72,6 +73,7 @@ export default function AccountScreen() {
   const [employeesLoadFailed, setEmployeesLoadFailed] = useState(false);
   const [savingMode, setSavingMode] = useState(false);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
+  const [securityOpen, setSecurityOpen] = useState(false);
   const [productCount, setProductCount] = useState(0);
   const [confirmSeed, setConfirmSeed] = useState(false);
   const [seeding, setSeeding] = useState(false);
@@ -346,6 +348,11 @@ export default function AccountScreen() {
                 tone="outline"
                 label="Editar perfil"
                 onPress={() => setEditProfileOpen(true)}
+              />
+              <ActionButton
+                tone="outline"
+                label="Seguridad de la cuenta"
+                onPress={() => setSecurityOpen(true)}
               />
 
               <Text style={typography.caption}>Modo del negocio</Text>
@@ -687,21 +694,33 @@ export default function AccountScreen() {
       </Sheet>
 
       {profile.user.role === "owner" ? (
-        <EditProfileSheet
-          visible={editProfileOpen}
-          business={profile.business}
-          onClose={() => setEditProfileOpen(false)}
-          onSaved={async (updated) => {
-            // applyBusiness/refreshProfile guardan caché sin photo_url (storage).
-            try {
-              await refreshProfile();
-            } catch {
-              await applyBusiness(updated);
-            }
-            setNotice("Perfil actualizado");
-            void hapticSuccess();
-          }}
-        />
+        <>
+          <EditProfileSheet
+            visible={editProfileOpen}
+            business={profile.business}
+            onClose={() => setEditProfileOpen(false)}
+            onSaved={async (updated) => {
+              // applyBusiness/refreshProfile guardan caché sin photo_url (storage).
+              try {
+                await refreshProfile();
+              } catch {
+                await applyBusiness(updated);
+              }
+              setNotice("Perfil actualizado");
+              void hapticSuccess();
+            }}
+          />
+          <AccountSecuritySheet
+            visible={securityOpen}
+            currentEmail={profile.user.email}
+            onClose={() => setSecurityOpen(false)}
+            onSaved={(message) => {
+              setNotice(message);
+              void hapticSuccess();
+              void refreshProfile().catch(() => undefined);
+            }}
+          />
+        </>
       ) : null}
     </Screen>
   );

@@ -10,6 +10,7 @@ import type {
   DaySessionOut,
   EmployeeOut,
   ExpenseOut,
+  InventoryMovementOut,
   InventoryResult,
   MeResponse,
   NotificationListResponse,
@@ -266,6 +267,12 @@ export const mesa = {
   me() {
     return api<MeResponse>("/api/v1/auth/me");
   },
+  updateMe(body: { email?: string; current_password: string }) {
+    return api<MeResponse>("/api/v1/auth/me", "PATCH", body);
+  },
+  changePassword(body: { current_password: string; new_password: string }) {
+    return api<void>("/api/v1/auth/change-password", "POST", body);
+  },
   updateBusiness(body: unknown) {
     return api<BusinessOut>("/api/v1/businesses/me", "PATCH", body).then(async (updated) => {
       const read = await api<BusinessOut>("/api/v1/businesses/me");
@@ -346,6 +353,15 @@ export const mesa = {
       const read = stock.find((item) => item.id === created.stock.id);
       return { ...created, stock: read ?? created.stock };
     });
+  },
+  inventoryMovements(params?: { stall_id?: string; limit?: number }) {
+    const search = new URLSearchParams();
+    if (params?.stall_id) search.set("stall_id", params.stall_id);
+    if (params?.limit != null) search.set("limit", String(params.limit));
+    const query = search.toString();
+    return api<InventoryMovementOut[]>(
+      `/api/v1/inventory/movements${query ? `?${query}` : ""}`,
+    );
   },
   sessions(stallId?: string) {
     const query = stallId ? `?stall_id=${stallId}` : "";
