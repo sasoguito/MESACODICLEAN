@@ -48,7 +48,7 @@ export default function HomeScreen() {
   const [stalls, setStalls] = useState<StallOut[]>([]);
   const [saleYmds, setSaleYmds] = useState<string[]>([]);
   const [weekSales, setWeekSales] = useState<SaleOut[]>([]);
-  const [lastTodaySale, setLastTodaySale] = useState<SaleOut | null>(null);
+  const [lastSaleText, setLastSaleText] = useState("");
   const [chartsLoading, setChartsLoading] = useState(false);
   const [homeLoading, setHomeLoading] = useState(true);
   const [reportError, setReportError] = useState("");
@@ -142,7 +142,12 @@ export default function HomeScreen() {
     }
 
     const todaySales = todayResult.ok ? todayResult.list : [];
-    setLastTodaySale(todayResult.ok ? latestActiveSale(todaySales) : null);
+    if (todayResult.ok) {
+      const latest = latestActiveSale(todaySales);
+      setLastSaleText(latest ? lastSaleLine(latest, Date.now()) : "");
+    } else {
+      setLastSaleText("");
+    }
     const salesLoadFailed = !todayResult.ok || !weekResult.ok || !monthResult.ok;
     if (salesLoadFailed) {
       const firstErr = !todayResult.ok
@@ -353,11 +358,9 @@ export default function HomeScreen() {
           <Banner text="En Colaborativo supervisas. Quien vende es el empleado con su código." />
         ) : null}
 
-        {profile.business.mode === "colaborativo" && lastTodaySale ? (
-          <Text
-            accessibilityLabel={lastSaleLine(lastTodaySale, Date.now())}
-            style={[typography.body, { color: color.muted }]}>
-            {lastSaleLine(lastTodaySale, Date.now())}
+        {profile.business.mode === "colaborativo" && lastSaleText ? (
+          <Text accessibilityLabel={lastSaleText} style={[typography.body, { color: color.muted }]}>
+            {lastSaleText}
           </Text>
         ) : null}
 
