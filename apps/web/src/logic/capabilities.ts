@@ -1,8 +1,8 @@
 /**
- * Product archive (hard remove from catalog).
- * Becomes `true` when backend archives products (B9) instead of only deactivating (Agotado).
+ * Product archive (soft-delete via archived_at).
+ * Backend 16962ae (MESA #23 / B9) supports soft-delete on DELETE /products/{id}.
  */
-export const PRODUCT_ARCHIVE_SUPPORTED = false;
+export const PRODUCT_ARCHIVE_SUPPORTED = true;
 
 /** True when `id` is absent from the list returned after a delete/archive. */
 export function productRemoved(

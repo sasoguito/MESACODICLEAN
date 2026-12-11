@@ -3,8 +3,8 @@ import test from "node:test";
 
 import { PRODUCT_ARCHIVE_SUPPORTED, productRemoved } from "./capabilities.ts";
 
-test("PRODUCT_ARCHIVE_SUPPORTED is false until backend B9", () => {
-  assert.equal(PRODUCT_ARCHIVE_SUPPORTED, false);
+test("PRODUCT_ARCHIVE_SUPPORTED is true after backend 16962ae (B9)", () => {
+  assert.equal(PRODUCT_ARCHIVE_SUPPORTED, true);
 });
 
 test("productRemoved es true si el id ya no está en la lista", () => {
