@@ -7,6 +7,12 @@ import { Linking, Pressable, RefreshControl, ScrollView, Switch, Text, View } fr
 import { ApiError, mesa } from "@/api/client";
 import type { EmployeeOut, StallOut } from "@/api/types";
 import { useSession } from "@/auth/session";
+import {
+  deactivateConfirmMessage,
+  permissionsFromEmployee,
+  permissionsPatch,
+  type EmployeePermissionsDraft,
+} from "@/logic/employeeAdmin";
 import { hapticError, hapticSuccess } from "@/logic/haptics";
 import { pickCompressedSquarePhoto } from "@/logic/image";
 import { normalizeMxPhone } from "@/logic/money";
@@ -64,6 +70,12 @@ export default function EmployeesScreen() {
   const [canSellFlag, setCanSellFlag] = useState(true);
   const [canWaste, setCanWaste] = useState(true);
   const [canMerchandise, setCanMerchandise] = useState(false);
+  const [editing, setEditing] = useState<EmployeeOut | null>(null);
+  const [editPerms, setEditPerms] = useState<EmployeePermissionsDraft | null>(null);
+  const [editTrusted, setEditTrusted] = useState(false);
+  const [savingPerms, setSavingPerms] = useState(false);
+  const [confirmBaja, setConfirmBaja] = useState(false);
+  const [deactivating, setDeactivating] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
@@ -145,6 +157,71 @@ export default function EmployeesScreen() {
   function closeSheet() {
     setSheetOpen(false);
     resetForm();
+  }
+
+  function openEditSheet(employee: EmployeeOut) {
+    setError("");
+    setConfirmBaja(false);
+    setEditing(employee);
+    const perms = permissionsFromEmployee(employee);
+    setEditPerms(perms);
+    setEditTrusted(employee.is_trusted);
+  }
+
+  function closeEditSheet() {
+    setEditing(null);
+    setEditPerms(null);
+    setConfirmBaja(false);
+    setSavingPerms(false);
+    setDeactivating(false);
+  }
+
+  async function savePermissions() {
+    if (!editing || !editPerms || savingPerms) return;
+    const patch = permissionsPatch(permissionsFromEmployee(editing), {
+      ...editPerms,
+      is_trusted: editTrusted,
+    });
+    if (!patch) {
+      setNotice("Sin cambios en permisos.");
+      return;
+    }
+    setSavingPerms(true);
+    setError("");
+    try {
+      await mesa.updateEmployee(editing.id, patch);
+      await fetchLists();
+      setNotice(`Permisos de ${editing.nickname} actualizados.`);
+      void hapticSuccess();
+      closeEditSheet();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudieron guardar los permisos.");
+      void hapticError();
+    } finally {
+      setSavingPerms(false);
+    }
+  }
+
+  async function deactivateEmployee() {
+    if (!editing || deactivating) return;
+    if (!confirmBaja) {
+      setConfirmBaja(true);
+      return;
+    }
+    setDeactivating(true);
+    setError("");
+    try {
+      await mesa.deactivateEmployee(editing.id);
+      await fetchLists();
+      setNotice(`${editing.nickname} ya no tiene acceso.`);
+      void hapticSuccess();
+      closeEditSheet();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo dar de baja.");
+      void hapticError();
+    } finally {
+      setDeactivating(false);
+    }
   }
 
   async function pickPhoto() {
@@ -249,7 +326,9 @@ export default function EmployeesScreen() {
           </Pressable>
         </View>
 
-        {error && !sheetOpen && !loading ? <ErrorState message={error} onRetry={() => void onRefresh()} /> : null}
+        {error && !sheetOpen && !editing && !loading ? (
+          <ErrorState message={error} onRetry={() => void onRefresh()} />
+        ) : null}
         {notice ? <Toast message={notice} onDismiss={() => setNotice("")} /> : null}
 
         {loading ? <SkeletonList count={4} accessibilityLabel="Cargando empleados" /> : null}
@@ -329,11 +408,32 @@ export default function EmployeesScreen() {
                 </Pressable>
               </View>
 
-              <ActionButton
-                tone="outline"
-                label="Compartir por WhatsApp"
-                onPress={() => void shareInvite(employee)}
-              />
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[8] }}>
+                <ActionButton
+                  tone="outline"
+                  label="Compartir por WhatsApp"
+                  onPress={() => void shareInvite(employee)}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Editar permisos o dar de baja a ${employee.nickname}`}
+                  onPress={() => openEditSheet(employee)}
+                  style={{
+                    minHeight: 44,
+                    minWidth: 44,
+                    paddingHorizontal: space[12],
+                    borderRadius: radius.control,
+                    borderWidth: 1,
+                    borderColor: color.line,
+                    backgroundColor: color.bg,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}>
+                  <Text style={[typography.caption, { color: color.ink, fontFamily: fontFamily.semibold }]}>
+                    Editar / Baja
+                  </Text>
+                </Pressable>
+              </View>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Nuevo código para ${employee.nickname}`}
@@ -368,6 +468,78 @@ export default function EmployeesScreen() {
         <PermissionSwitch label="Merma" value={canWaste} onValueChange={setCanWaste} />
         <PermissionSwitch label="Entradas" value={canMerchandise} onValueChange={setCanMerchandise} />
         <ActionButton label="Crear empleado" onPress={create} />
+      </Sheet>
+
+      <Sheet
+        visible={Boolean(editing && editPerms)}
+        onClose={closeEditSheet}
+        title={editing ? `Editar · ${editing.nickname}` : "Editar empleado"}
+        accessibilityLabel="Editar permisos o dar de baja"
+        onEnter={() => void savePermissions()}>
+        {error && editing ? <Banner tone="error" text={error} /> : null}
+        {editing ? (
+          <Text style={[typography.body, { color: color.muted }]}>
+            {editing.full_name} · {editing.code}
+          </Text>
+        ) : null}
+        <Text style={[typography.label, { marginTop: space[4] }]}>Permisos</Text>
+        {editPerms ? (
+          <>
+            <PermissionSwitch
+              label="Vende"
+              value={editPerms.can_sell}
+              onValueChange={(value) => setEditPerms({ ...editPerms, can_sell: value })}
+            />
+            <PermissionSwitch
+              label="Entradas"
+              value={editPerms.can_log_merchandise}
+              onValueChange={(value) => setEditPerms({ ...editPerms, can_log_merchandise: value })}
+            />
+            <PermissionSwitch
+              label="Merma y gastos"
+              value={editPerms.can_log_waste_expense}
+              onValueChange={(value) => setEditPerms({ ...editPerms, can_log_waste_expense: value })}
+            />
+            <PermissionSwitch label="De confianza" value={editTrusted} onValueChange={setEditTrusted} />
+          </>
+        ) : null}
+        <ActionButton
+          label={savingPerms ? "Guardando…" : "Guardar permisos"}
+          onPress={() => void savePermissions()}
+        />
+        <View
+          style={{
+            marginTop: space[16],
+            paddingTop: space[12],
+            borderTopWidth: 1,
+            borderTopColor: color.line,
+            gap: space[8],
+          }}>
+          <Text style={[typography.label, { color: color.danger }]}>Zona de peligro</Text>
+          {confirmBaja && editing ? (
+            <Banner tone="error" text={deactivateConfirmMessage(editing.nickname || editing.full_name)} />
+          ) : null}
+          <ActionButton
+            tone="danger"
+            label={
+              deactivating
+                ? "Dando de baja…"
+                : confirmBaja
+                  ? "Confirmar baja"
+                  : "Dar de baja empleado"
+            }
+            onPress={() => void deactivateEmployee()}
+          />
+          {confirmBaja ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Cancelar baja"
+              onPress={() => setConfirmBaja(false)}
+              style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }}>
+              <Text style={[typography.caption, { color: color.muted }]}>Cancelar</Text>
+            </Pressable>
+          ) : null}
+        </View>
       </Sheet>
     </Screen>
   );
