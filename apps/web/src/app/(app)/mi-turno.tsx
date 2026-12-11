@@ -87,6 +87,9 @@ export default function MyShiftScreen() {
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
         <Title>Mi Turno</Title>
         <Muted>{`${profile?.employee?.full_name ?? "Empleado"} · código ${profile?.employee?.code ?? ""}`}</Muted>
+        {profile?.user.role === "employee" ? (
+          <Muted>El día lo cierra el dueño en Ventas › Corte.</Muted>
+        ) : null}
         {error ? <Banner tone="error" text={error} /> : null}
         {notice ? <Toast message={notice} onDismiss={() => setNotice("")} /> : null}
         <ActionButton label="¿Ya llegaste? Registrar llegada" onPress={checkIn} />
