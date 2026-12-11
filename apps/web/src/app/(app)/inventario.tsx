@@ -1,5 +1,5 @@
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
@@ -24,10 +24,8 @@ export default function InventoryScreen() {
   const canMerchandise = allowed.includes("entrada");
   const canWaste = allowed.includes("merma") || allowed.includes("gasto");
   const [segment, setSegment] = useState<InventorySegment>(() => allowed[0] ?? "entrada");
-
-  useEffect(() => {
-    setSegment((current) => resolveInventorySegment(current, allowed));
-  }, [allowed]);
+  // Derive active segment during render (no setState-in-effect) when permissions change.
+  const activeSegment = resolveInventorySegment(segment, allowed);
   const [products, setProducts] = useState<ProductOut[]>([]);
   const [stalls, setStalls] = useState<StallOut[]>([]);
   const [stock, setStock] = useState<StockLevelOut[]>([]);
@@ -160,7 +158,7 @@ export default function InventoryScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}>
         <Title>Inventario</Title>
         {segmentOpts.length > 1 ? (
-          <Segments value={segment} onChange={setSegment} options={segmentOpts} />
+          <Segments value={activeSegment} onChange={setSegment} options={segmentOpts} />
         ) : null}
         {error ? <Banner tone="error" text={error} /> : null}
         {notice ? <Toast message={notice} onDismiss={() => setNotice("")} /> : null}
@@ -199,7 +197,7 @@ export default function InventoryScreen() {
         {readOnly ? (
           <EmptyState title="Tu cuenta no tiene permisos de inventario. Pídele al dueño que te los active." />
         ) : null}
-        {!readOnly && segment === "entrada" ? (
+        {!readOnly && activeSegment === "entrada" ? (
           <View style={{ gap: 10 }}>
             <View style={{ flexDirection: "row", gap: 8 }}>
               {(["caja", "unidad"] as const).map((item) => (
@@ -249,7 +247,7 @@ export default function InventoryScreen() {
             <ActionButton label="Registrar entrada" onPress={enterStock} />
           </View>
         ) : null}
-        {!readOnly && segment === "merma" ? (
+        {!readOnly && activeSegment === "merma" ? (
           <View style={{ gap: 10 }}>
             <Field label="Cantidad" keyboardType="number-pad" value={units} onChangeText={setUnits} />
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -273,7 +271,7 @@ export default function InventoryScreen() {
             <ActionButton label="Registrar merma" onPress={logWaste} />
           </View>
         ) : null}
-        {!readOnly && segment === "gasto" ? (
+        {!readOnly && activeSegment === "gasto" ? (
           <View style={{ gap: 10 }}>
             <Field label="Concepto" value={concept} onChangeText={setConcept} placeholder="Bolsa" />
             <Field label="Monto" keyboardType="decimal-pad" value={expenseAmount} onChangeText={setExpenseAmount} />
