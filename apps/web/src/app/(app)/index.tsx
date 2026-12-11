@@ -50,8 +50,10 @@ export default function HomeScreen() {
   const [homeLoading, setHomeLoading] = useState(true);
   const [reportError, setReportError] = useState("");
   const [cutsError, setCutsError] = useState("");
+  const [salesError, setSalesError] = useState("");
   const [reportReady, setReportReady] = useState(false);
   const [cutsReady, setCutsReady] = useState(false);
+  const [salesReady, setSalesReady] = useState(false);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   /** Cuando el reporte del servidor no coincide con el día México, ocultamos utilidad. */
@@ -69,6 +71,7 @@ export default function HomeScreen() {
     setHomeLoading(true);
     setReportError("");
     setCutsError("");
+    setSalesError("");
 
     const productsResult = await mesa.products().then(
       (items) => ({ ok: true as const, items }),
@@ -83,9 +86,15 @@ export default function HomeScreen() {
       (err: unknown) => ({ ok: false as const, err }),
     );
 
-    const [peyStatus, stallList, weekList, monthList, todaySales] = await Promise.all([
-      mesa.onboarding().catch(() => null),
-      mesa.stalls().catch(() => [] as StallOut[]),
+    const [peyResult, stallsResult, weekResult, monthResult, todayResult] = await Promise.all([
+      mesa.onboarding().then(
+        (status) => ({ ok: true as const, status }),
+        (err: unknown) => ({ ok: false as const, err }),
+      ),
+      mesa.stalls().then(
+        (list) => ({ ok: true as const, list }),
+        (err: unknown) => ({ ok: false as const, err }),
+      ),
       mesa
         .salesPaged(undefined, {
           dateFrom: weekRange.fromIso,
@@ -93,13 +102,32 @@ export default function HomeScreen() {
           pageSize: 200,
           max: 2000,
         })
-        .catch(() => [] as SaleOut[]),
+        .then(
+          (list) => ({ ok: true as const, list }),
+          (err: unknown) => ({ ok: false as const, err }),
+        ),
       mesa
-        .sales(undefined, { dateFrom: monthRange.fromIso, dateTo: monthRange.toIso, limit: 500 })
-        .catch(() => [] as SaleOut[]),
+        .salesPaged(undefined, {
+          dateFrom: monthRange.fromIso,
+          dateTo: monthRange.toIso,
+          pageSize: 200,
+          max: 2000,
+        })
+        .then(
+          (list) => ({ ok: true as const, list }),
+          (err: unknown) => ({ ok: false as const, err }),
+        ),
       mesa
-        .sales(undefined, { dateFrom: todayBounds.fromIso, dateTo: todayBounds.toIso, limit: 500 })
-        .catch(() => [] as SaleOut[]),
+        .salesPaged(undefined, {
+          dateFrom: todayBounds.fromIso,
+          dateTo: todayBounds.toIso,
+          pageSize: 200,
+          max: 2000,
+        })
+        .then(
+          (list) => ({ ok: true as const, list }),
+          (err: unknown) => ({ ok: false as const, err }),
+        ),
     ]);
 
     if (productsResult.ok) {
@@ -110,13 +138,41 @@ export default function HomeScreen() {
         : new Error("No se pudieron cargar los productos.");
     }
 
+    const todaySales = todayResult.ok ? todayResult.list : [];
+    const salesLoadFailed = !todayResult.ok || !weekResult.ok || !monthResult.ok;
+    if (salesLoadFailed) {
+      const firstErr = !todayResult.ok
+        ? todayResult.err
+        : !weekResult.ok
+          ? weekResult.err
+          : (monthResult as { ok: false; err: unknown }).err;
+      setSalesError(
+        firstErr instanceof ApiError ? firstErr.message : "No se pudieron cargar las ventas.",
+      );
+      setSalesReady(true);
+    } else {
+      setSalesError("");
+      setSalesReady(true);
+    }
+
     if (reportResult.ok) {
       const summary = reportResult.summary;
       if (reportBoundsMatchMx(summary)) {
         setReport(summary);
         setUtilityDeferred(false);
+        setReportReady(true);
+        setReportError("");
+      } else if (!todayResult.ok) {
+        setReport(null);
+        setUtilityDeferred(false);
+        setReportReady(true);
+        setReportError(
+          todayResult.err instanceof ApiError
+            ? todayResult.err.message
+            : "No se pudieron cargar las ventas de hoy.",
+        );
       } else {
-        // El servidor aún usa UTC (B10 pendiente): rearmar ventas/efectivo/CoDi desde /sales MX.
+        // Si el resumen no coincide con el día MX, rearmar desde /sales.
         let cash = 0;
         let codi = 0;
         let total = 0;
@@ -146,9 +202,9 @@ export default function HomeScreen() {
           timezone: "America/Mexico_City",
         });
         setUtilityDeferred(true);
+        setReportReady(true);
+        setReportError("");
       }
-      setReportReady(true);
-      setReportError("");
     } else {
       setReport(null);
       setReportReady(true);
@@ -174,21 +230,23 @@ export default function HomeScreen() {
       );
     }
 
-    setOnboarding(peyStatus);
-    setStalls(stallList.filter((stall) => stall.is_active));
-    setWeekSales(weekList);
+    setOnboarding(peyResult.ok ? peyResult.status : null);
+    setStalls(stallsResult.ok ? stallsResult.list.filter((stall) => stall.is_active) : []);
+    setWeekSales(weekResult.ok ? weekResult.list : []);
     setChartsLoading(false);
     setHomeLoading(false);
     const days = new Set<string>();
-    for (const sale of monthList) {
-      days.add(
-        new Intl.DateTimeFormat("en-CA", {
-          timeZone: timezone,
-          year: "numeric",
-          month: "2-digit",
-          day: "2-digit",
-        }).format(new Date(sale.created_at)),
-      );
+    if (monthResult.ok) {
+      for (const sale of monthResult.list) {
+        days.add(
+          new Intl.DateTimeFormat("en-CA", {
+            timeZone: timezone,
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+          }).format(new Date(sale.created_at)),
+        );
+      }
     }
     setSaleYmds(Array.from(days));
   }, [timezone]);
@@ -203,7 +261,9 @@ export default function HomeScreen() {
         setHomeLoading(false);
         setReportReady(true);
         setCutsReady(true);
+        setSalesReady(true);
         setReportError((current) => current || "No se pudieron cargar las ventas de hoy.");
+        setSalesError((current) => current || "No se pudieron cargar las ventas.");
         setCutsError((current) => current || "No se pudieron cargar los cortes.");
         void hapticError();
       })
@@ -248,11 +308,17 @@ export default function HomeScreen() {
   const steps = guideSteps({ productCount: products, peyReady, salesCount });
   const showGuide = profile.business.mode !== "colaborativo";
 
+  const todaySalesError = reportError || salesError;
   const salesBlock = blockState({
-    loading: homeLoading && !reportReady,
-    error: Boolean(reportError),
-    hasData: reportReady,
-    empty: reportReady && !reportError && salesCount === 0 && (report?.sales.total_cents ?? 0) === 0,
+    loading: homeLoading && !(reportReady && salesReady),
+    error: Boolean(todaySalesError),
+    hasData: reportReady && salesReady,
+    empty:
+      reportReady &&
+      salesReady &&
+      !todaySalesError &&
+      salesCount === 0 &&
+      (report?.sales.total_cents ?? 0) === 0,
   });
   const cutsBlock = blockState({
     loading: homeLoading && !cutsReady,
@@ -323,7 +389,7 @@ export default function HomeScreen() {
             </View>
           ) : null}
           {salesBlock === "error" ? (
-            <ErrorState message={reportError} onRetry={() => void onRefresh()} />
+            <ErrorState message={todaySalesError} onRetry={() => void onRefresh()} />
           ) : null}
           {salesBlock === "empty" ? (
             <EmptyState title="Sin ventas hoy" message="Cuando cobres, verás el total aquí." />
