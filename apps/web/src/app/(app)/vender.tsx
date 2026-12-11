@@ -705,6 +705,7 @@ export default function SellScreen() {
               onChangeReceived={(value) => flow.openCash(value)}
               onChargeCash={chargeCash}
               onChargeCodi={chargeCodi}
+              onBack={() => setCheckoutOpen(false)}
             />
           )}
         </CartBar>

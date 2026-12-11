@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Image, Text, View } from "react-native";
+import { Image, Platform, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import type { PaymentIntentOut } from "@/api/types";
@@ -11,6 +11,8 @@ import {
   msUntilExpiry,
   normalizeCodiStatus,
 } from "@/features/sell/codiStatus";
+import { paySheetKeyAction } from "@/features/sell/paySheetKeys";
+import { Sheet } from "@/ui/Sheet";
 import { ActionButton, Banner, font } from "@/ui/ui";
 import { color, space, type as typography } from "@/ui/theme";
 
@@ -34,6 +36,7 @@ export function CodiSheet({
   const [networkBlocked, setNetworkBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState("");
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const failCount = useRef(0);
   const inFlight = useRef(false);
   const intentRef = useRef(intent);
@@ -95,6 +98,20 @@ export function CodiSheet({
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
+
+  // Escape con CoDi pendiente: misma confirmación que Cancelar (no cierra en silencio).
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    if (confirmCancelOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const action = paySheetKeyAction(event.key, "codi_pending");
+      if (action !== "confirm_cancel") return;
+      event.preventDefault();
+      setConfirmCancelOpen(true);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [confirmCancelOpen]);
 
   // Polling cada 3 s mientras pending; limpia en paid, expired, cancel (desmontaje) y bloqueo de red.
   useEffect(() => {
@@ -178,7 +195,28 @@ export function CodiSheet({
         <ActionButton tone="outline" label="Reintentar" onPress={() => void resumePolling()} />
       ) : null}
 
-      <ActionButton tone="outline" label="Cancelar" onPress={onCancel} />
+      <ActionButton tone="outline" label="Cancelar" onPress={() => setConfirmCancelOpen(true)} />
+
+      <Sheet
+        visible={confirmCancelOpen}
+        onClose={() => setConfirmCancelOpen(false)}
+        onEnter={() => {
+          setConfirmCancelOpen(false);
+          onCancel();
+        }}
+        title="Cancelar cobro"
+        accessibilityLabel="Confirmar cancelar cobro CoDi">
+        <Text style={typography.body}>El QR deja de mostrarse. El carrito se queda igual.</Text>
+        <ActionButton
+          tone="danger"
+          label="Cancelar cobro"
+          onPress={() => {
+            setConfirmCancelOpen(false);
+            onCancel();
+          }}
+        />
+        <ActionButton tone="outline" label="Seguir esperando" onPress={() => setConfirmCancelOpen(false)} />
+      </Sheet>
     </View>
   );
 }

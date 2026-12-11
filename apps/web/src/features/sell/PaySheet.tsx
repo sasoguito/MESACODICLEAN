@@ -1,9 +1,10 @@
 import { router, type Href } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import { useSession } from "@/auth/session";
+import { paySheetKeyAction } from "@/features/sell/paySheetKeys";
 import { codiReadiness, type CodiReadiness } from "@/logic/codiReadiness";
 import { formatCents, pesosToCents } from "@/logic/money";
 import { rules } from "@/logic/rules";
@@ -29,12 +30,15 @@ export function PaySheet({
   onChangeReceived,
   onChargeCash,
   onChargeCodi,
+  onBack,
 }: {
   total: number;
   received: string;
   onChangeReceived: (value: string) => void;
   onChargeCash: () => void | Promise<void>;
   onChargeCodi: () => void | Promise<void>;
+  /** Cierra la hoja sin vaciar el carrito ni tocar la clave de idempotencia. */
+  onBack: () => void;
 }) {
   const { profile } = useSession();
   const isOwner = profile?.user.role === "owner";
@@ -42,6 +46,20 @@ export function PaySheet({
   const [readiness, setReadiness] = useState<CodiReadiness | null>(null);
   const [codiUnknown, setCodiUnknown] = useState(false);
   const [checking, setChecking] = useState(true);
+
+  // Escape en web: misma acción que "Volver al carrito" (método o efectivo).
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const paymentState = method === "efectivo" ? "capturing_cash" : "choosing_method";
+    const onKeyDown = (event: KeyboardEvent) => {
+      const action = paySheetKeyAction(event.key, paymentState);
+      if (action !== "back_to_cart") return;
+      event.preventDefault();
+      onBack();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [method, onBack]);
 
   useEffect(() => {
     let alive = true;
@@ -181,6 +199,7 @@ export function PaySheet({
           )}
         </View>
       )}
+      <ActionButton tone="outline" label="Volver al carrito" onPress={onBack} />
     </View>
   );
 }
