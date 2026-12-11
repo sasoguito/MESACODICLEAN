@@ -1,10 +1,10 @@
 import { router, type Href } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import { useSession } from "@/auth/session";
-import { paySheetKeyAction } from "@/features/sell/paySheetKeys";
+import { paySheetKeyAction, shouldIgnorePaySheetKey } from "@/features/sell/paySheetKeys";
 import {
   codiReadiness,
   codiUnavailableCopy,
@@ -64,19 +64,25 @@ export function PaySheet({
   // codiBlockNonce fuerza re-render tras un fallo; leemos el bloqueo en módulo.
   const cooldownUntil = codiBlockNonce >= 0 ? getEmployeeCodiBlockedUntil() : 0;
 
-  // Escape en web: misma acción que "Volver al carrito" (método o efectivo).
+  // Escape en web: captura + ref estable (onBack suele ser inline en vender.tsx).
+  const onBackRef = useRef(onBack);
+  useEffect(() => {
+    onBackRef.current = onBack;
+  }, [onBack]);
+
   useEffect(() => {
     if (Platform.OS !== "web" || typeof document === "undefined") return;
     const paymentState = method === "efectivo" ? "capturing_cash" : "choosing_method";
     const onKeyDown = (event: KeyboardEvent) => {
+      if (shouldIgnorePaySheetKey(event)) return;
       const action = paySheetKeyAction(event.key, paymentState);
       if (action !== "back_to_cart") return;
       event.preventDefault();
-      onBack();
+      onBackRef.current();
     };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [method, onBack]);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [method]);
 
   useEffect(() => {
     let alive = true;
