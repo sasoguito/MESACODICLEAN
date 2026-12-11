@@ -15,10 +15,9 @@ import { useSession } from "@/auth/session";
 import { EditProfileSheet } from "@/features/account/EditProfileSheet";
 import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
 import { isDayOpen } from "@/logic/money";
-import { codiReadiness } from "@/logic/codiReadiness";
+import { codiReadiness, peyPhaseSummary } from "@/logic/codiReadiness";
 import { canChangeMode } from "@/logic/modeRules";
 import { dedupeNotifications } from "@/logic/notificationsDedupe";
-import { peyStepsSummary } from "@/logic/peySteps";
 import { validateStallForm } from "@/logic/stallForm";
 import { canDeactivateStall } from "@/logic/stallRules";
 import { WHATSAPP_TESTED_LABEL, loadWhatsAppPrefs } from "@/logic/whatsappPrefs";
@@ -308,7 +307,9 @@ export default function AccountScreen() {
   }
 
   const peyReady = Boolean(onboarding?.pey.linked || onboarding?.pey.clabe_configured);
-  const peySummary = peyStepsSummary(codiReadiness(onboarding).missing);
+  const peyReadiness = codiReadiness(onboarding, profile.business);
+  const peySummary = peyPhaseSummary(peyReadiness.phase, peyReadiness.missing);
+  const peyPendingClabe = peyReadiness.phase === "pending_clabe";
 
   return (
     <Screen>
@@ -462,13 +463,18 @@ export default function AccountScreen() {
                   label={onboarding?.pey.api_key_configured ? "API key" : "Sin API key"}
                   tone={onboarding?.pey.api_key_configured ? "ok" : "warn"}
                 />
-                <Pill label={peyReady ? "CLABE" : "Sin CLABE"} tone={peyReady ? "ok" : "warn"} />
+                <Pill
+                  label={peyReady ? "CLABE" : peyPendingClabe ? "CLABE en validación" : "Sin CLABE"}
+                  tone={peyReady ? "ok" : peyPendingClabe ? "warn" : "warn"}
+                />
                 <Pill
                   label={onboarding?.pey.webhook_configured ? "Webhook" : "Sin webhook"}
                   tone={onboarding?.pey.webhook_configured ? "ok" : "warn"}
                 />
               </View>
-              <Text style={[typography.body, { color: color.muted }]}>{peySummary}</Text>
+              <Text style={[typography.body, { color: peyPendingClabe ? color.warn : color.muted }]}>
+                {peySummary}
+              </Text>
               <ActionButton
                 tone="codi"
                 label="Asistente Pey"

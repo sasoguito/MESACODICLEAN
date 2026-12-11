@@ -57,10 +57,16 @@ export function PaySheet({
   const role = profile?.user.role ?? "employee";
   const isOwner = role === "owner";
   const businessCodiReady = profile?.business.codi_ready;
+  const businessPeyStatus = profile?.business.pey_status;
+  const profileSettlesCodi =
+    businessCodiReady === true ||
+    businessPeyStatus === "ready" ||
+    businessPeyStatus === "pending_clabe" ||
+    businessPeyStatus === "disconnected";
   const [method, setMethod] = useState<PayMethod>("efectivo");
   const [readiness, setReadiness] = useState<CodiReadiness | null>(null);
   const [onboardingErrorStatus, setOnboardingErrorStatus] = useState<number | null>(null);
-  const [checking, setChecking] = useState(typeof businessCodiReady !== "boolean");
+  const [checking, setChecking] = useState(!profileSettlesCodi);
   // codiBlockNonce fuerza re-render tras un fallo; leemos el bloqueo en módulo.
   const cooldownUntil = codiBlockNonce >= 0 ? getEmployeeCodiBlockedUntil() : 0;
 
@@ -87,11 +93,11 @@ export function PaySheet({
   useEffect(() => {
     let alive = true;
 
-    // B11: el perfil ya dice si CoDi está listo → no consultar onboarding.
-    if (typeof businessCodiReady === "boolean") {
+    // B11: pey_status / codi_ready listos en el perfil → no hace falta onboarding.
+    if (profileSettlesCodi) {
       const id = requestAnimationFrame(() => {
         if (!alive) return;
-        setReadiness(null);
+        setReadiness(codiReadiness(null, profile?.business));
         setOnboardingErrorStatus(null);
         setChecking(false);
       });
@@ -120,7 +126,7 @@ export function PaySheet({
     void mesa
       .onboarding()
       .then((status) => {
-        const next = codiReadiness(status);
+        const next = codiReadiness(status, profile?.business);
         const entry: CacheEntry = {
           at: Date.now(),
           readiness: next,
@@ -143,11 +149,12 @@ export function PaySheet({
     return () => {
       alive = false;
     };
-  }, [businessCodiReady]);
+  }, [profileSettlesCodi, profile?.business]);
 
   const decision = decideCodiAvailability({
     role,
     businessCodiReady,
+    businessPeyStatus,
     readiness,
     onboardingErrorStatus: readiness ? null : onboardingErrorStatus,
     cooldownUntil,
@@ -226,14 +233,16 @@ export function PaySheet({
           ) : null}
           {codiBlocked ? (
             <>
-              {isOwner && readiness && readiness.missing.length > 0 ? (
+              {decision.reason === "pending_clabe" || readiness?.phase === "pending_clabe" ? (
+                <Text style={typography.body}>{codiUnavailableCopy(role, "pending_clabe")}</Text>
+              ) : isOwner && readiness && readiness.missing.length > 0 ? (
                 <Text style={typography.body}>
                   CoDi no está listo: {readiness.missing.join(" · ")}.
                 </Text>
               ) : (
                 <Text style={typography.body}>{codiUnavailableCopy(role)}</Text>
               )}
-              {isOwner ? (
+              {isOwner && decision.reason !== "pending_clabe" && readiness?.phase !== "pending_clabe" ? (
                 <ActionButton
                   tone="outline"
                   label="Conectar Pey"

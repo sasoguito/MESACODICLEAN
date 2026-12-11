@@ -26,6 +26,8 @@ export type BusinessOut = {
   timezone: string;
   /** B11: si el backend lo manda, indica si CoDi/Pey está listo para cobrar. */
   codi_ready?: boolean;
+  /** B11 granular: disconnected | pending_clabe | ready. */
+  pey_status?: "disconnected" | "pending_clabe" | "ready";
 };
 
 export type EmployeeOut = {
