@@ -459,14 +459,21 @@ export const mesa = {
   dailyReport(reportDate?: string) {
     return api<ReportSummaryOut>("/api/v1/reports/daily", "POST", reportDate ? { report_date: reportDate } : {});
   },
-  employees() {
-    return api<EmployeeOut[]>("/api/v1/employees");
+  employees(status: "active" | "inactive" | "all" = "active") {
+    const query = status === "active" ? "" : `?status=${encodeURIComponent(status)}`;
+    return api<EmployeeOut[]>(`/api/v1/employees${query}`);
   },
   createEmployee(body: unknown) {
     return api<EmployeeOut>("/api/v1/employees", "POST", body).then(async (created) => {
       const read = await api<EmployeeOut>(`/api/v1/employees/${created.id}`);
       return { ...read, invite_url: created.invite_url ?? null };
     });
+  },
+  updateEmployee(id: string, body: unknown) {
+    return api<EmployeeOut>(`/api/v1/employees/${id}`, "PATCH", body);
+  },
+  deactivateEmployee(id: string) {
+    return api<EmployeeOut>(`/api/v1/employees/${id}/deactivate`, "POST");
   },
   regenerateCode(id: string) {
     return api<EmployeeOut>(`/api/v1/employees/${id}/regenerate-code`, "POST").then(async (created) => {
