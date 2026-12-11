@@ -61,6 +61,40 @@ function run(actions: Parameters<typeof saleFlowReducer>[1][], start: SaleFlowSt
 
 const papa = product("p1");
 
+test("addItem no pasa del inventario fresco", () => {
+  let state = saleFlowReducer(initialSaleFlowState, {
+    type: "addItem",
+    product: papa,
+    nextKey: "k1",
+    stock: 2,
+    stale: false,
+  });
+  state = saleFlowReducer(state, {
+    type: "addItem",
+    product: papa,
+    nextKey: "k2",
+    stock: 2,
+    stale: false,
+  });
+  state = saleFlowReducer(state, {
+    type: "addItem",
+    product: papa,
+    nextKey: "k3",
+    stock: 2,
+    stale: false,
+  });
+  assert.equal(state.cart[0]?.quantity, 2);
+  // stale permite superar
+  state = saleFlowReducer(state, {
+    type: "addItem",
+    product: papa,
+    nextKey: "k4",
+    stock: 2,
+    stale: true,
+  });
+  assert.equal(state.cart[0]?.quantity, 3);
+});
+
 test("tras CoDi pagado, agregar producto vuelve Cobrar sin intent", () => {
   let state = run([
     { type: "addItem", product: papa, nextKey: "key-1" },

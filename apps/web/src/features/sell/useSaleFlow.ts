@@ -15,13 +15,32 @@ import {
 export function useSaleFlow() {
   const [state, dispatch] = useReducer(saleFlowReducer, initialSaleFlowState);
 
-  const addItem = useCallback((product: ProductOut) => {
-    dispatch({ type: "addItem", product, nextKey: newKey() });
-  }, []);
+  const addItem = useCallback(
+    (product: ProductOut, opts?: { stock?: number | null; stale?: boolean }) => {
+      dispatch({
+        type: "addItem",
+        product,
+        nextKey: newKey(),
+        stock: opts?.stock,
+        stale: opts?.stale,
+      });
+    },
+    [],
+  );
 
-  const bump = useCallback((productId: string, delta: number) => {
-    dispatch({ type: "bump", productId, delta, nextKey: newKey() });
-  }, []);
+  const bump = useCallback(
+    (productId: string, delta: number, opts?: { stock?: number | null; stale?: boolean }) => {
+      dispatch({
+        type: "bump",
+        productId,
+        delta,
+        nextKey: newKey(),
+        stock: opts?.stock,
+        stale: opts?.stale,
+      });
+    },
+    [],
+  );
 
   const openCash = useCallback((received: string) => {
     dispatch({ type: "openCash", received });
