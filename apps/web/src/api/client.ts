@@ -536,6 +536,9 @@ export const mesa = {
       api<PeyIntegrationOut>("/api/v1/integrations/pey"),
     );
   },
+  refreshPeyBankAccount() {
+    return api<PeyIntegrationOut>("/api/v1/integrations/pey/bank-account/refresh", "POST");
+  },
   saveWebhookSecret(secret: string) {
     return api<PeyIntegrationOut>("/api/v1/integrations/pey/webhook-secret", "PUT", {
       webhook_secret: secret,
