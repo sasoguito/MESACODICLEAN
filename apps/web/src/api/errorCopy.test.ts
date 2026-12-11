@@ -33,3 +33,22 @@ test("COPY traduce bloqueos al eliminar producto", () => {
     "No se pudo eliminar el producto. Prueba marcarlo agotado.",
   );
 });
+
+test("COPY mapea códigos CoDi/Pey a mensajes claros", () => {
+  assert.equal(
+    translateApiDetail("PEY_NOT_CONFIGURED", 409),
+    "Falta terminar la conexión con Pey en Cuenta.",
+  );
+  assert.equal(
+    translateApiDetail("CODI_NOT_READY", 400),
+    "Falta terminar la conexión con Pey en Cuenta.",
+  );
+  assert.equal(
+    translateApiDetail("CODI_UNAVAILABLE", 403),
+    "CoDi no está disponible por ahora. Cobra en efectivo o avisa al dueño.",
+  );
+  assert.equal(
+    translateApiDetail("INTEGRATION_NOT_READY", 409),
+    "Falta terminar la conexión con Pey en Cuenta.",
+  );
+});

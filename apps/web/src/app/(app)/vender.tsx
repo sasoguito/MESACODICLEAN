@@ -38,6 +38,10 @@ import {
   syncOfflineQueue,
 } from "@/features/sell/offlineSync";
 import { canSell } from "@/logic/guide";
+import {
+  chargeFailureMessage,
+  noteCodiChargeFailure,
+} from "@/logic/codiReadiness";
 import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
 import { formatCents, isDayOpen, pesosToCents } from "@/logic/money";
 import { isStockStale, stockMapFromLevels } from "@/logic/stockCap";
@@ -74,6 +78,7 @@ export default function SellScreen() {
   const [report, setReport] = useState<ReportSummaryOut | null>(null);
   const [stockByProduct, setStockByProduct] = useState<Record<string, number>>({});
   const [stockFetchedAt, setStockFetchedAt] = useState<number | null>(null);
+  const [codiBlockNonce, setCodiBlockNonce] = useState(0);
 
   const sells = profile
     ? canSell(profile.user.role, profile.business.mode, profile.employee?.can_sell ?? true)
@@ -356,9 +361,16 @@ export default function SellScreen() {
       }
       if (err instanceof ApiError && err.status === 409) {
         if (typeof __DEV__ !== "undefined" && __DEV__) {
-          console.warn("[mesa] createSale 409", err.code, err.message);
+          console.warn("[mesa] createSale 409", err.status, err.code, err.message);
         }
-        flow.setError("No se pudo cobrar. Revisa el inventario de los productos del carrito.");
+        flow.setError(
+          chargeFailureMessage({
+            role: profile?.user.role ?? "employee",
+            chargeKind: "cash",
+            status: err.status,
+            code: err.code,
+          }),
+        );
         void loadStock(stallId);
       } else {
         flow.setError(err instanceof ApiError ? err.message : "No se pudo cobrar.");
@@ -410,28 +422,18 @@ export default function SellScreen() {
       }
     } catch (err) {
       if (typeof __DEV__ !== "undefined" && __DEV__ && err instanceof ApiError) {
-        // Captura de detalle crudo para mapear códigos reales en errorCopy (F21/F22).
+        // Detalle crudo para mapear códigos reales en errorCopy (R3-4).
         console.warn("[mesa] chargeCodi error", err.status, err.code, err.message);
       }
+      const role = profile?.user.role ?? "employee";
+      const status = err instanceof ApiError ? err.status : 0;
+      const code = err instanceof ApiError ? err.code : undefined;
+      flow.setError(chargeFailureMessage({ role, chargeKind: "codi", status, code }));
+      noteCodiChargeFailure(role);
+      setCodiBlockNonce((n) => n + 1);
+      // Si el servidor indicó conflicto de stock en CoDi, igual refresca inventario.
       if (err instanceof ApiError && err.status === 409) {
-        flow.setError("No se pudo cobrar. Revisa el inventario de los productos del carrito.");
         void loadStock(stallId);
-      } else {
-        const peyish =
-          err instanceof ApiError &&
-          (err.code === "PEY_NOT_CONFIGURED" ||
-            err.code === "PEY_NOT_READY" ||
-            err.code === "CODI_NOT_READY" ||
-            err.code === "CODI_NOT_CONFIGURED" ||
-            err.code === "CLABE_REQUIRED" ||
-            err.code === "WEBHOOK_SECRET_REQUIRED");
-        flow.setError(
-          peyish
-            ? "CoDi no está listo. Pide al dueño terminar la conexión con Pey en Cuenta."
-            : err instanceof ApiError
-              ? err.message
-              : "No se pudo crear el cobro CoDi.",
-        );
       }
       void hapticError();
     }
@@ -706,6 +708,7 @@ export default function SellScreen() {
               onChargeCash={chargeCash}
               onChargeCodi={chargeCodi}
               onBack={() => setCheckoutOpen(false)}
+              codiBlockNonce={codiBlockNonce}
             />
           )}
         </CartBar>
