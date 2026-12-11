@@ -5,7 +5,13 @@ import { Platform, Pressable, Text, View } from "react-native";
 import { ApiError, mesa } from "@/api/client";
 import { useSession } from "@/auth/session";
 import { paySheetKeyAction } from "@/features/sell/paySheetKeys";
-import { codiReadiness, type CodiReadiness } from "@/logic/codiReadiness";
+import {
+  codiReadiness,
+  codiUnavailableCopy,
+  decideCodiAvailability,
+  getEmployeeCodiBlockedUntil,
+  type CodiReadiness,
+} from "@/logic/codiReadiness";
 import { formatCents, pesosToCents } from "@/logic/money";
 import { rules } from "@/logic/rules";
 import { ActionButton, Field, Segments } from "@/ui/ui";
@@ -14,7 +20,11 @@ import { color, fontFamily, radius, size, space, type as typography } from "@/ui
 
 type PayMethod = "efectivo" | "codi";
 
-type CacheEntry = { at: number; readiness: CodiReadiness; unknown: boolean };
+type CacheEntry = {
+  at: number;
+  readiness: CodiReadiness | null;
+  onboardingErrorStatus: number | null;
+};
 let readinessCache: CacheEntry | null = null;
 const CACHE_MS = 60_000;
 
@@ -31,6 +41,7 @@ export function PaySheet({
   onChargeCash,
   onChargeCodi,
   onBack,
+  codiBlockNonce = 0,
 }: {
   total: number;
   received: string;
@@ -39,13 +50,19 @@ export function PaySheet({
   onChargeCodi: () => void | Promise<void>;
   /** Cierra la hoja sin vaciar el carrito ni tocar la clave de idempotencia. */
   onBack: () => void;
+  /** Se incrementa tras un fallo CoDi para re-evaluar el cooldown. */
+  codiBlockNonce?: number;
 }) {
   const { profile } = useSession();
-  const isOwner = profile?.user.role === "owner";
+  const role = profile?.user.role ?? "employee";
+  const isOwner = role === "owner";
+  const businessCodiReady = profile?.business.codi_ready;
   const [method, setMethod] = useState<PayMethod>("efectivo");
   const [readiness, setReadiness] = useState<CodiReadiness | null>(null);
-  const [codiUnknown, setCodiUnknown] = useState(false);
-  const [checking, setChecking] = useState(true);
+  const [onboardingErrorStatus, setOnboardingErrorStatus] = useState<number | null>(null);
+  const [checking, setChecking] = useState(typeof businessCodiReady !== "boolean");
+  // codiBlockNonce fuerza re-render tras un fallo; leemos el bloqueo en módulo.
+  const cooldownUntil = codiBlockNonce >= 0 ? getEmployeeCodiBlockedUntil() : 0;
 
   // Escape en web: misma acción que "Volver al carrito" (método o efectivo).
   useEffect(() => {
@@ -63,10 +80,25 @@ export function PaySheet({
 
   useEffect(() => {
     let alive = true;
+
+    // B11: el perfil ya dice si CoDi está listo → no consultar onboarding.
+    if (typeof businessCodiReady === "boolean") {
+      const id = requestAnimationFrame(() => {
+        if (!alive) return;
+        setReadiness(null);
+        setOnboardingErrorStatus(null);
+        setChecking(false);
+      });
+      return () => {
+        alive = false;
+        cancelAnimationFrame(id);
+      };
+    }
+
     const apply = (entry: CacheEntry) => {
       if (!alive) return;
       setReadiness(entry.readiness);
-      setCodiUnknown(entry.unknown);
+      setOnboardingErrorStatus(entry.onboardingErrorStatus);
       setChecking(false);
     };
 
@@ -83,21 +115,21 @@ export function PaySheet({
       .onboarding()
       .then((status) => {
         const next = codiReadiness(status);
-        const entry: CacheEntry = { at: Date.now(), readiness: next, unknown: false };
+        const entry: CacheEntry = {
+          at: Date.now(),
+          readiness: next,
+          onboardingErrorStatus: null,
+        };
         readinessCache = entry;
         apply(entry);
       })
       .catch((err: unknown) => {
-        // 403 (empleado sin acceso) o red: no bloquear CoDi.
-        const allow =
-          !(err instanceof ApiError) ||
-          err.status === 403 ||
-          err.status === 0 ||
-          err.code === "RED" ||
-          err.code === "TIMEOUT";
-        const entry: CacheEntry = allow
-          ? { at: Date.now(), readiness: { ready: true, missing: [] }, unknown: true }
-          : { at: Date.now(), readiness: codiReadiness(null), unknown: false };
+        const status = err instanceof ApiError ? err.status : 0;
+        const entry: CacheEntry = {
+          at: Date.now(),
+          readiness: null,
+          onboardingErrorStatus: status,
+        };
         readinessCache = entry;
         apply(entry);
       });
@@ -105,12 +137,22 @@ export function PaySheet({
     return () => {
       alive = false;
     };
-  }, []);
+  }, [businessCodiReady]);
+
+  const decision = decideCodiAvailability({
+    role,
+    businessCodiReady,
+    readiness,
+    onboardingErrorStatus: readiness ? null : onboardingErrorStatus,
+    cooldownUntil,
+  });
+
+  const codiBlocked =
+    !decision.available && decision.reason !== "network_unknown" && decision.reason !== "pending";
 
   const receivedCents = pesosToCents(received);
   const change = receivedCents !== null && receivedCents >= total ? receivedCents - total : null;
   const exactPesos = (total / 100).toFixed(total % 100 === 0 ? 0 : 2);
-  const codiBlocked = Boolean(readiness && !readiness.ready && !codiUnknown);
 
   return (
     <View style={{ gap: space[12] }}>
@@ -178,20 +220,20 @@ export function PaySheet({
           ) : null}
           {codiBlocked ? (
             <>
-              <Text style={typography.body}>
-                CoDi no está listo: {readiness?.missing.join(" · ")}.
-              </Text>
+              {isOwner && readiness && readiness.missing.length > 0 ? (
+                <Text style={typography.body}>
+                  CoDi no está listo: {readiness.missing.join(" · ")}.
+                </Text>
+              ) : (
+                <Text style={typography.body}>{codiUnavailableCopy(role)}</Text>
+              )}
               {isOwner ? (
                 <ActionButton
                   tone="outline"
                   label="Conectar Pey"
                   onPress={() => router.push("/pey" as Href)}
                 />
-              ) : (
-                <Text style={[typography.caption, { color: color.muted }]}>
-                  El dueño aún no conectó CoDi.
-                </Text>
-              )}
+              ) : null}
               <ActionButton tone="codi" label="Cobrar con CoDi" disabled onPress={() => undefined} />
             </>
           ) : (

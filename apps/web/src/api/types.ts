@@ -24,6 +24,8 @@ export type BusinessOut = {
   reference: string | null;
   business_phone: string | null;
   timezone: string;
+  /** B11: si el backend lo manda, indica si CoDi/Pey está listo para cobrar. */
+  codi_ready?: boolean;
 };
 
 export type EmployeeOut = {
