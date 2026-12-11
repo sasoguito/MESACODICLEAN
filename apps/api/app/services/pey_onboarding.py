@@ -129,11 +129,19 @@ def pey_status_for(
     integration: PeyIntegration | None,
 ) -> PeyStatus:
     """Granular Pey connection status for /auth/me and login payloads."""
+    if not _has_api_key(integration):
+        return "disconnected"
     if is_codi_ready(integration):
         return "ready"
-    if _has_api_key(integration) and _has_webhook(integration):
+    status_value = (integration.codi_status or "").upper() if integration else ""
+    if (
+        integration is not None
+        and integration.bank_account_id
+        and status_value in ("PENDING", "PROCESSING")
+    ):
         return "pending_clabe"
     return "disconnected"
+
 
 
 def business_out(

@@ -8,8 +8,8 @@ from app.api.deps import Principal, require_owner
 from app.core.db import get_db
 from app.models.cash_cut import CashCut
 from app.models.day_session import DaySession
-from app.schemas.cash_cut import CashCutCreateRequest, CashCutOut
-from app.services.cash_cuts import create_cash_cut
+from app.schemas.cash_cut import CashCutCreateRequest, CashCutOut, CashCutPreviewOut
+from app.services.cash_cuts import compute_expected_cents, create_cash_cut
 
 router = APIRouter()
 
@@ -22,6 +22,32 @@ async def close_with_cash_cut(
 ) -> CashCutOut:
     cut = await create_cash_cut(db, principal, payload)
     return CashCutOut.model_validate(cut)
+
+
+@router.get("/preview", response_model=CashCutPreviewOut)
+async def preview_cash_cut(
+    day_session_id: uuid.UUID = Query(...),
+    principal: Principal = Depends(require_owner),
+    db: AsyncSession = Depends(get_db),
+) -> CashCutPreviewOut:
+    session = await db.scalar(
+        select(DaySession).where(
+            DaySession.id == day_session_id,
+            DaySession.business_id == principal.business_id,
+        )
+    )
+    if session is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="SESION_NO_ENCONTRADA",
+        )
+    expected = await compute_expected_cents(db, session)
+    return CashCutPreviewOut(
+        expected_cash_cents=expected.cash,
+        expected_codi_cents=expected.codi,
+        expected_card_cents=expected.card,
+        opening_cash_cents=session.opening_cash_cents,
+    )
 
 
 @router.get("", response_model=list[CashCutOut])

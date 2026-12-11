@@ -22,6 +22,15 @@ class CashCutCreateRequest(BaseModel):
         return value
 
 
+class CashCutPreviewOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_cash_cents: int
+    expected_codi_cents: int
+    expected_card_cents: int
+    opening_cash_cents: int
+
+
 class CashCutOut(ORMModel):
     id: uuid.UUID
     business_id: uuid.UUID

@@ -45,21 +45,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             format="%(asctime)s %(levelname)s %(name)s %(message)s",
         )
 
+    docs_enabled = settings.environment != "production"
     app = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
         lifespan=lifespan,
-        docs_url="/docs",
+        docs_url="/docs" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
         redoc_url=None,
     )
     app.state.settings = settings
 
-    # APK React Native suele no enviar Origin; orígenes https de CORS_ORIGINS
-    # cubren web. allow_origin_regex permite esquemas mesa:// / exp:// en previews.
+    # Strict allowlist only (credentials=True). Never use https://.* regex.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
-        allow_origin_regex=r"^(https://.*|mesa://.*|exp://.*)$",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -84,6 +84,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise
         elapsed_ms = (time.perf_counter() - started) * 1000
         response.headers["X-Request-ID"] = request_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         logger.info(
             "request method=%s path=%s status=%s duration_ms=%.1f request_id=%s",
             request.method,
@@ -152,12 +155,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/", tags=["system"])
     async def root() -> dict[str, str]:
-        return {
+        payload = {
             "name": settings.app_name,
             "version": settings.app_version,
             "status": "ok",
-            "docs": "/docs",
         }
+        if docs_enabled:
+            payload["docs"] = "/docs"
+        return payload
+
 
     app.include_router(api_router, prefix=settings.api_v1_prefix)
     app.include_router(webhook_router, prefix="/api", tags=["webhooks"])
