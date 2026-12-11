@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import type { BusinessOut } from "@/api/types";
@@ -7,7 +7,7 @@ import { pickCompressedSquarePhoto, takeCompressedSquarePhoto } from "@/logic/im
 import { buildProfilePatch, nationalPhoneDigits, validateProfileDraft } from "@/logic/profileRules";
 import { Sheet } from "@/ui/Sheet";
 import { ActionButton, Avatar, Banner, Field } from "@/ui/ui";
-import { space, type as typography } from "@/ui/theme";
+import { space } from "@/ui/theme";
 
 export function EditProfileSheet({
   visible,
@@ -140,9 +140,6 @@ export function EditProfileSheet({
         onChangeText={setBackupPhone}
         editable={!saving}
       />
-      <Text style={[typography.caption]}>
-        El correo y la contraseña aún no se pueden cambiar desde aquí.
-      </Text>
       <ActionButton label="Guardar" disabled={saving} onPress={save} />
     </Sheet>
   );

@@ -116,7 +116,9 @@ export function WeeklyCutsPanel({
                       </Text>
                       <Pill label={pill.label} tone={pill.tone} />
                       {cut.reason ? (
-                        <Text style={[typography.caption, { color: color.muted }]}>{cut.reason}</Text>
+                        <Text style={[typography.caption, { color: color.muted }]}>
+                          Motivo: {cut.reason}
+                        </Text>
                       ) : null}
                     </View>
                   );

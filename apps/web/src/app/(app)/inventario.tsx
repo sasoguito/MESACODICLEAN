@@ -3,7 +3,14 @@ import { useCallback, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
-import { BOX_SIZES, WASTE_REASONS, type ProductOut, type StallOut, type StockLevelOut } from "@/api/types";
+import {
+  BOX_SIZES,
+  WASTE_REASONS,
+  type InventoryMovementOut,
+  type ProductOut,
+  type StallOut,
+  type StockLevelOut,
+} from "@/api/types";
 import { useSession } from "@/auth/session";
 import {
   allowedSegments,
@@ -16,6 +23,28 @@ import { rules } from "@/logic/rules";
 import { EmptyState } from "@/ui/EmptyState";
 import { Toast } from "@/ui/Toast";
 import { ActionButton, Banner, Field, Screen, Segments, Title, font } from "@/ui/ui";
+import { color, space, type as typography } from "@/ui/theme";
+
+function movementLabel(type: string): string {
+  if (type === "entry" || type === "entrada") return "Entrada";
+  if (type === "waste" || type === "merma") return "Merma";
+  if (type === "expense" || type === "gasto") return "Gasto";
+  return type;
+}
+
+function formatMovementTime(iso: string, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat("es-MX", {
+      timeZone,
+      hour: "2-digit",
+      minute: "2-digit",
+      day: "numeric",
+      month: "short",
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
 
 export default function InventoryScreen() {
   const { profile } = useSession();
@@ -41,6 +70,8 @@ export default function InventoryScreen() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [movements, setMovements] = useState<InventoryMovementOut[]>([]);
+  const timezone = profile?.business.timezone || "America/Mexico_City";
 
   const fetchLists = useCallback(async () => {
     const [productList, stallList, stockList] = await Promise.all([
@@ -52,8 +83,25 @@ export default function InventoryScreen() {
     const active = stallList.filter((stall) => stall.is_active);
     setStalls(active);
     setStock(stockList);
-    setStallId((current) => current ?? profile?.employee?.default_stall_id ?? active[0]?.id ?? null);
+    let resolvedStall: string | null = null;
+    setStallId((current) => {
+      resolvedStall =
+        current && active.some((stall) => stall.id === current)
+          ? current
+          : profile?.employee?.default_stall_id ?? active[0]?.id ?? null;
+      return resolvedStall;
+    });
     setProductId((current) => current ?? productList[0]?.id ?? null);
+    try {
+      setMovements(
+        await mesa.inventoryMovements({
+          stall_id: resolvedStall ?? undefined,
+          limit: 12,
+        }),
+      );
+    } catch {
+      setMovements([]);
+    }
   }, [profile?.employee?.default_stall_id]);
 
   const load = useCallback(() => {
@@ -105,6 +153,7 @@ export default function InventoryScreen() {
             };
       const result = await mesa.inventoryEntry(body);
       setStock(await mesa.stock(stallId));
+      setMovements(await mesa.inventoryMovements({ stall_id: stallId, limit: 12 }));
       setNotice(`Quedaron ${result.stock.quantity} unidades.`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo registrar la entrada.");
@@ -120,6 +169,7 @@ export default function InventoryScreen() {
     try {
       await mesa.waste({ stall_id: stallId, product_id: productId, quantity, reason });
       setStock(await mesa.stock(stallId));
+      setMovements(await mesa.inventoryMovements({ stall_id: stallId, limit: 12 }));
       setNotice("Merma registrada.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo registrar la merma.");
@@ -278,6 +328,40 @@ export default function InventoryScreen() {
             <ActionButton label="Registrar gasto" onPress={logExpense} />
           </View>
         ) : null}
+
+        <View style={{ gap: space[8], marginTop: space[8] }}>
+          <Text style={[typography.label, { color: color.muted }]}>Historial reciente</Text>
+          {movements.length === 0 ? (
+            <Text style={[typography.caption, { color: color.muted }]}>
+              Aún no hay movimientos en este puesto.
+            </Text>
+          ) : (
+            movements.map((move) => {
+              const productName =
+                products.find((product) => product.id === move.product_id)?.name ?? "Producto";
+              const who = move.actor_name?.trim() || "Usuario";
+              const when = formatMovementTime(move.created_at, timezone);
+              return (
+                <View
+                  key={move.id}
+                  style={{
+                    padding: space[12],
+                    borderRadius: 12,
+                    backgroundColor: rules.paper,
+                    gap: 4,
+                  }}>
+                  <Text style={{ fontFamily: font.semibold, color: rules.ink }}>
+                    {movementLabel(move.movement_type)} · {productName}
+                  </Text>
+                  <Text style={[typography.caption, { color: color.muted }]}>
+                    {who} · {when}
+                    {move.quantity_delta !== 0 ? ` · ${move.quantity_delta > 0 ? "+" : ""}${move.quantity_delta}` : ""}
+                  </Text>
+                </View>
+              );
+            })
+          )}
+        </View>
       </ScrollView>
     </Screen>
   );

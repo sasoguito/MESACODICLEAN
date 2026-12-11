@@ -32,6 +32,7 @@ import {
   type SalesPeriod,
 } from "@/logic/salesPeriod";
 import { WeeklyCutsPanel } from "@/features/sales/WeeklyCutsPanel";
+import { cutReasonRequired, validateCutReason } from "@/logic/cutReason";
 import { pluralize } from "@/logic/text";
 import { loadWhatsAppPrefs, waMeUrl } from "@/logic/whatsappPrefs";
 import { BarChart } from "@/ui/BarChart";
@@ -68,6 +69,7 @@ export default function SalesScreen() {
   const [wasteQty, setWasteQty] = useState("1");
   const [reason, setReason] = useState<(typeof WASTE_REASONS)[number]["id"]>("roto");
   const [counted, setCounted] = useState("");
+  const [cutReasonNote, setCutReasonNote] = useState("");
   const [concept, setConcept] = useState("");
   const [expenseAmount, setExpenseAmount] = useState("");
   const [reportText, setReportText] = useState("");
@@ -220,15 +222,26 @@ export default function SalesScreen() {
     if (!stallId) return setError("No hay puesto.");
     const cents = pesosToCents(counted);
     if (cents === null) return setError("Escribe el efectivo contado.");
+    const reasonCheck = validateCutReason(cents, expectedCash, cutReasonNote);
+    if (!reasonCheck.ok) return setError(reasonCheck.error);
     setError("");
     try {
       const sessions = await mesa.sessions(stallId);
       const open = sessions.find(isDayOpen);
       if (!open) return setError("Abre el día en Vender antes del corte.");
-      const cut = await mesa.createCashCut({ day_session_id: open.id, counted_cash_cents: cents });
+      const cut = await mesa.createCashCut({
+        day_session_id: open.id,
+        counted_cash_cents: cents,
+        ...(cutReasonRequired(cents, expectedCash)
+          ? { reason: cutReasonNote.trim() }
+          : cutReasonNote.trim()
+            ? { reason: cutReasonNote.trim() }
+            : {}),
+      });
       setCuts(await mesa.cashCuts(stallId));
       setCutSummary(await mesa.report("today"));
       setCounted("");
+      setCutReasonNote("");
       setNotice(`Día cerrado · ${cut.result}. Diferencia ${formatCents(cut.difference_cents)}.`);
       void hapticSuccess();
     } catch (err) {
@@ -512,6 +525,15 @@ export default function SalesScreen() {
                 Contado menos efectivo esperado
               </Text>
             </View>
+
+            {cutReasonRequired(countedCents, expectedCash) ? (
+              <Field
+                label="Motivo de la diferencia"
+                value={cutReasonNote}
+                onChangeText={setCutReasonNote}
+                placeholder="Falta o sobra: ¿qué pasó?"
+              />
+            ) : null}
 
             <ActionButton label="Cerrar día" onPress={closeDay} />
 

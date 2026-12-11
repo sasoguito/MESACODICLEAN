@@ -300,8 +300,26 @@ export type NotificationListResponse = {
   items: NotificationOut[];
 };
 
+export type InventoryMovementOut = {
+  id: string;
+  business_id: string;
+  stall_id: string;
+  product_id: string | null;
+  movement_type: string;
+  quantity_delta: number;
+  boxes: number | null;
+  box_units: number | null;
+  box_type: string | null;
+  reason: string | null;
+  note: string | null;
+  sale_id: string | null;
+  created_by_user_id: string | null;
+  actor_name?: string | null;
+  created_at: string;
+};
+
 export type InventoryResult = {
-  movement: { id: string; quantity_delta: number; reason: string | null };
+  movement: InventoryMovementOut | { id: string; quantity_delta: number; reason: string | null };
   stock: StockLevelOut;
 };
 
