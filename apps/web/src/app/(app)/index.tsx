@@ -7,6 +7,7 @@ import { ApiError, mesa } from "@/api/client";
 import type { CashCutOut, PeyOnboardingStatus, ReportSummaryOut, SaleOut, StallOut } from "@/api/types";
 import { useSession } from "@/auth/session";
 import { WeeklyCutsPanel } from "@/features/sales/WeeklyCutsPanel";
+import { blockState } from "@/logic/blockState";
 import { guideSteps } from "@/logic/guide";
 import { hapticError } from "@/logic/haptics";
 import { formatCents } from "@/logic/money";
@@ -14,9 +15,11 @@ import { bestDay, byRecentDays } from "@/logic/salesAnalytics";
 import { lastDaysBounds } from "@/logic/salesPeriod";
 import { homeTitle } from "@/logic/tabs";
 import { BarChart } from "@/ui/BarChart";
+import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState } from "@/ui/ErrorState";
 import { Money } from "@/ui/Money";
 import { Pill } from "@/ui/Pill";
+import { Skeleton } from "@/ui/Skeleton";
 import { Banner, Card, Screen, Title } from "@/ui/ui";
 import { color, fontFamily, radius, space, type as typography } from "@/ui/theme";
 
@@ -43,6 +46,11 @@ export default function HomeScreen() {
   const [saleYmds, setSaleYmds] = useState<string[]>([]);
   const [weekSales, setWeekSales] = useState<SaleOut[]>([]);
   const [chartsLoading, setChartsLoading] = useState(false);
+  const [homeLoading, setHomeLoading] = useState(true);
+  const [reportError, setReportError] = useState("");
+  const [cutsError, setCutsError] = useState("");
+  const [reportReady, setReportReady] = useState(false);
+  const [cutsReady, setCutsReady] = useState(false);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
 
@@ -54,29 +62,80 @@ export default function HomeScreen() {
     const weekRange = lastDaysBounds(7);
     const monthRange = lastDaysBounds(28);
     setChartsLoading(true);
-    const [items, summary, peyStatus, cutList, stallList, weekList, monthList] = await Promise.all([
-      mesa.products(),
-      mesa.report(),
+    setHomeLoading(true);
+    setReportError("");
+    setCutsError("");
+
+    const productsResult = await mesa.products().then(
+      (items) => ({ ok: true as const, items }),
+      (err: unknown) => ({ ok: false as const, err }),
+    );
+    const reportResult = await mesa.report().then(
+      (summary) => ({ ok: true as const, summary }),
+      (err: unknown) => ({ ok: false as const, err }),
+    );
+    const cutsResult = await mesa.cashCuts().then(
+      (list) => ({ ok: true as const, list }),
+      (err: unknown) => ({ ok: false as const, err }),
+    );
+
+    const [peyStatus, stallList, weekList, monthList] = await Promise.all([
       mesa.onboarding().catch(() => null),
-      mesa.cashCuts().catch(() => [] as CashCutOut[]),
       mesa.stalls().catch(() => [] as StallOut[]),
-      mesa.salesPaged(undefined, {
-        dateFrom: weekRange.fromIso,
-        dateTo: weekRange.toIso,
-        pageSize: 200,
-        max: 2000,
-      }),
+      mesa
+        .salesPaged(undefined, {
+          dateFrom: weekRange.fromIso,
+          dateTo: weekRange.toIso,
+          pageSize: 200,
+          max: 2000,
+        })
+        .catch(() => [] as SaleOut[]),
       mesa
         .sales(undefined, { dateFrom: monthRange.fromIso, dateTo: monthRange.toIso, limit: 500 })
         .catch(() => [] as SaleOut[]),
     ]);
-    setProducts(items.length);
-    setReport(summary);
+
+    if (productsResult.ok) {
+      setProducts(productsResult.items.length);
+    } else {
+      throw productsResult.err instanceof Error
+        ? productsResult.err
+        : new Error("No se pudieron cargar los productos.");
+    }
+
+    if (reportResult.ok) {
+      setReport(reportResult.summary);
+      setReportReady(true);
+      setReportError("");
+    } else {
+      setReport(null);
+      setReportReady(true);
+      setReportError(
+        reportResult.err instanceof ApiError
+          ? reportResult.err.message
+          : "No se pudieron cargar las ventas de hoy.",
+      );
+    }
+
+    if (cutsResult.ok) {
+      setCuts(cutsResult.list);
+      setCutsReady(true);
+      setCutsError("");
+    } else {
+      setCuts([]);
+      setCutsReady(true);
+      setCutsError(
+        cutsResult.err instanceof ApiError
+          ? cutsResult.err.message
+          : "No se pudieron cargar los cortes.",
+      );
+    }
+
     setOnboarding(peyStatus);
-    setCuts(cutList);
     setStalls(stallList.filter((stall) => stall.is_active));
     setWeekSales(weekList);
     setChartsLoading(false);
+    setHomeLoading(false);
     const days = new Set<string>();
     for (const sale of monthList) {
       days.add(
@@ -98,6 +157,11 @@ export default function HomeScreen() {
       .catch((err: unknown) => {
         if (!alive) return;
         setError(err instanceof ApiError ? err.message : "No se pudo cargar el inicio.");
+        setHomeLoading(false);
+        setReportReady(true);
+        setCutsReady(true);
+        setReportError((current) => current || "No se pudieron cargar las ventas de hoy.");
+        setCutsError((current) => current || "No se pudieron cargar los cortes.");
         void hapticError();
       })
       .finally(() => {
@@ -117,6 +181,9 @@ export default function HomeScreen() {
       await fetchHome();
     } catch (err: unknown) {
       setError(err instanceof ApiError ? err.message : "No se pudo cargar el inicio.");
+      setHomeLoading(false);
+      setReportReady(true);
+      setCutsReady(true);
       void hapticError();
     } finally {
       setRefreshing(false);
@@ -137,6 +204,19 @@ export default function HomeScreen() {
   const porConciliar = report?.sales.por_conciliar_count ?? 0;
   const steps = guideSteps({ productCount: products, peyReady, salesCount });
   const showGuide = profile.business.mode !== "colaborativo";
+
+  const salesBlock = blockState({
+    loading: homeLoading && !reportReady,
+    error: Boolean(reportError),
+    hasData: reportReady,
+    empty: reportReady && !reportError && salesCount === 0 && (report?.sales.total_cents ?? 0) === 0,
+  });
+  const cutsBlock = blockState({
+    loading: homeLoading && !cutsReady,
+    error: Boolean(cutsError),
+    hasData: cutsReady,
+    empty: cutsReady && !cutsError && cuts.length === 0,
+  });
 
   return (
     <Screen>
@@ -165,35 +245,68 @@ export default function HomeScreen() {
             <Text style={[typography.label, { fontFamily: fontFamily.semibold, marginBottom: space[8] }]}>
               Cortes por semana
             </Text>
-            <WeeklyCutsPanel
-              cuts={cuts}
-              stalls={stalls}
-              timezone={profile.business.timezone || "America/Mexico_City"}
-              saleYmds={saleYmds}
-            />
+            {cutsBlock === "loading" ? (
+              <View style={{ gap: space[8] }} accessibilityLabel="Cargando cortes">
+                <Skeleton height={20} />
+                <Skeleton height={48} />
+                <Skeleton height={48} />
+              </View>
+            ) : null}
+            {cutsBlock === "error" ? (
+              <ErrorState message={cutsError} onRetry={() => void onRefresh()} />
+            ) : null}
+            {cutsBlock === "empty" || cutsBlock === "ready" ? (
+              <WeeklyCutsPanel
+                cuts={cuts}
+                stalls={stalls}
+                timezone={profile.business.timezone || "America/Mexico_City"}
+                saleYmds={saleYmds}
+              />
+            ) : null}
           </Card>
         ) : null}
 
         <Card>
           <Text style={[typography.caption, { color: color.muted }]}>Ventas de hoy</Text>
-          <Money cents={report?.sales.total_cents ?? 0} size="display" />
-          <Text style={[typography.caption, { color: color.muted }]}>
-            {salesCount} {salesCount === 1 ? "venta" : "ventas"}
-          </Text>
-          <View style={{ flexDirection: "row", gap: space[12], marginTop: space[8] }}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={typography.caption}>Efectivo</Text>
-              <Money cents={report?.sales.cash_cents ?? 0} size="label" />
+          {salesBlock === "loading" ? (
+            <View style={{ gap: space[8] }} accessibilityLabel="Cargando ventas de hoy">
+              <Skeleton height={44} width="60%" />
+              <Skeleton height={16} width="30%" />
+              <View style={{ flexDirection: "row", gap: space[12], marginTop: space[8] }}>
+                <Skeleton height={28} style={{ flex: 1 }} />
+                <Skeleton height={28} style={{ flex: 1 }} />
+                <Skeleton height={28} style={{ flex: 1 }} />
+              </View>
             </View>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={typography.caption}>CoDi</Text>
-              <Money cents={report?.sales.codi_cents ?? 0} size="label" />
-            </View>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={typography.caption}>Utilidad</Text>
-              <Money cents={report?.utility_cents ?? 0} size="label" />
-            </View>
-          </View>
+          ) : null}
+          {salesBlock === "error" ? (
+            <ErrorState message={reportError} onRetry={() => void onRefresh()} />
+          ) : null}
+          {salesBlock === "empty" ? (
+            <EmptyState title="Sin ventas hoy" message="Cuando cobres, verás el total aquí." />
+          ) : null}
+          {salesBlock === "ready" && report ? (
+            <>
+              <Money cents={report.sales.total_cents} size="display" />
+              <Text style={[typography.caption, { color: color.muted }]}>
+                {salesCount} {salesCount === 1 ? "venta" : "ventas"}
+              </Text>
+              <View style={{ flexDirection: "row", gap: space[12], marginTop: space[8] }}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={typography.caption}>Efectivo</Text>
+                  <Money cents={report.sales.cash_cents} size="label" />
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={typography.caption}>CoDi</Text>
+                  <Money cents={report.sales.codi_cents} size="label" />
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={typography.caption}>Utilidad</Text>
+                  <Money cents={report.utility_cents} size="label" />
+                </View>
+              </View>
+            </>
+          ) : null}
         </Card>
 
         <Card>
