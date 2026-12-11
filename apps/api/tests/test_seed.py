@@ -1,0 +1,67 @@
+from httpx import AsyncClient
+
+from tests.helpers import (
+    auth_headers,
+    create_employee,
+    login_employee,
+    register_owner,
+    seed_demo,
+)
+
+
+async def test_seed_demo_is_idempotent_and_creates_zero_stock(
+    client: AsyncClient,
+) -> None:
+    owner = await register_owner(client, email="seed@example.com")
+    headers = auth_headers(owner["access_token"])
+
+    first = await seed_demo(client, owner["access_token"])
+    assert first["created_stalls"] == 1
+    assert first["created_products"] == 3
+    assert first["stall"]["name"] == "Puesto principal"
+    assert {product["name"] for product in first["products"]} == {
+        "Papas",
+        "Plátanos",
+        "Chicharrones",
+    }
+    assert {product["price_cents"] for product in first["products"]} == {
+        4500,
+        3000,
+    }
+
+    stock = await client.get(
+        f"/api/v1/stock?stall_id={first['stall']['id']}", headers=headers
+    )
+    assert stock.status_code == 200
+    levels = stock.json()
+    assert len(levels) == 3
+    assert {level["quantity"] for level in levels} == {0}
+
+    second = await seed_demo(client, owner["access_token"])
+    assert second["created_stalls"] == 0
+    assert second["created_products"] == 0
+    assert second["stall"]["id"] == first["stall"]["id"]
+    assert {product["id"] for product in second["products"]} == {
+        product["id"] for product in first["products"]
+    }
+
+    stalls = await client.get("/api/v1/stalls", headers=headers)
+    products = await client.get("/api/v1/products", headers=headers)
+    stock_after = await client.get(
+        f"/api/v1/stock?stall_id={first['stall']['id']}", headers=headers
+    )
+    assert len(stalls.json()) == 1
+    assert len(products.json()) == 3
+    assert len(stock_after.json()) == 3
+
+
+async def test_seed_demo_requires_owner(client: AsyncClient) -> None:
+    owner = await register_owner(client, email="seed-employee@example.com")
+    employee = await create_employee(client, owner["access_token"])
+    login = await login_employee(client, employee["code"])
+
+    response = await client.post(
+        "/api/v1/businesses/me/seed-demo",
+        headers=auth_headers(login["access_token"]),
+    )
+    assert response.status_code == 403

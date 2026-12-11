@@ -1,0 +1,53 @@
+# Local full-stack artifact. This machine does not run Docker; use it on a
+# machine with Docker Desktop or in CI. Local development without Docker uses
+# SQLite and the in-memory rate limiter.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: mesa
+      POSTGRES_PASSWORD: mesa
+      POSTGRES_DB: mesa
+    ports:
+      - "5432:5432"
+    volumes:
+      - mesa_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mesa -d mesa"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./apps/api
+    environment:
+      ENVIRONMENT: development
+      DATABASE_URL: postgresql+asyncpg://mesa:mesa@db:5432/mesa
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: local-compose-secret-change-before-deploying
+      APP_BASE_URL: http://localhost:8000
+      CORS_ORIGINS: http://localhost:8081,http://localhost:19006
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+volumes:
+  mesa_pgdata:

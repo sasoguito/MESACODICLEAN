@@ -1,0 +1,60 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;700;900&family=Fraunces:opsz,wght@9..144,700;9..144,900&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --cream: #fff7e8;
+  --paper: #fffbf1;
+  --ink: #1a1a1a;
+  --brand: #ff6b00;
+  --brand-soft: #fff1e6;
+  --green: #16a34a;
+  --yellow: #eab308;
+  --surface: #fff7e8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background: var(--cream);
+  color: var(--ink);
+  font-family: "DM Sans", system-ui, sans-serif;
+}
+
+.font-display {
+  font-family: "Fraunces", Georgia, serif;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+.pattern {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.18) 1.5px, transparent 1.5px);
+  background-size: 18px 18px;
+}
+
+.section-number {
+  letter-spacing: 0.18em;
+}
+
+.card-shadow {
+  box-shadow: 0 10px 0 rgba(26, 26, 26, 0.08);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
