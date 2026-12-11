@@ -12,6 +12,7 @@ import {
   msUntilExpiry,
   normalizeCodiStatus,
 } from "@/features/sell/codiStatus";
+import { PagoConfirmadoCard } from "@/features/sell/PagoConfirmadoCard";
 import { paySheetKeyAction, shouldIgnorePaySheetKey } from "@/features/sell/paySheetKeys";
 import { qrStringToDataUrl } from "@/logic/qrDataUrl";
 import { Sheet } from "@/ui/Sheet";
@@ -186,7 +187,9 @@ export function CodiSheet({
 
   return (
     <View style={{ alignItems: "center", gap: space[8] }}>
-      {qrDataUrl ? (
+      {paid || uiStatus === "paid" ? (
+        <PagoConfirmadoCard intent={intent} />
+      ) : qrDataUrl ? (
         <Image
           source={{ uri: qrDataUrl }}
           style={{ width: 240, height: 240, borderRadius: 12 }}
@@ -198,7 +201,7 @@ export function CodiSheet({
         </Text>
       )}
 
-      {expired || uiStatus === "expired" ? (
+      {paid || uiStatus === "paid" ? null : expired || uiStatus === "expired" ? (
         <Banner tone="error" text="El QR venció" />
       ) : uiStatus === "needs_reconcile" ? (
         <>
@@ -219,17 +222,19 @@ export function CodiSheet({
       {networkBlocked ? <Banner tone="error" text="Sin conexión, seguimos intentando" /> : null}
       {localError ? <Banner tone="error" text={localError} /> : null}
 
-      {expired || uiStatus === "expired" ? (
+      {paid || uiStatus === "paid" ? null : expired || uiStatus === "expired" ? (
         <ActionButton label="Generar nuevo QR" onPress={() => void onRenewQr()} />
       ) : uiStatus === "needs_reconcile" ? null : (
         <ActionButton label={busy ? "Verificando…" : "Ya pagué, verificar"} onPress={() => void manualVerify()} />
       )}
 
-      {networkBlocked ? (
+      {networkBlocked && !paid ? (
         <ActionButton tone="outline" label="Reintentar" onPress={() => void resumePolling()} />
       ) : null}
 
-      <ActionButton tone="outline" label="Cancelar" onPress={() => setConfirmCancelOpen(true)} />
+      {paid || uiStatus === "paid" ? null : (
+        <ActionButton tone="outline" label="Cancelar" onPress={() => setConfirmCancelOpen(true)} />
+      )}
 
       <Sheet
         visible={confirmCancelOpen}

@@ -17,6 +17,7 @@ import { EditProfileSheet } from "@/features/account/EditProfileSheet";
 import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
 import { isDayOpen } from "@/logic/money";
 import { codiReadiness, PEY_PENDING_CLABE_BANNER, peyPhaseSummary } from "@/logic/codiReadiness";
+import { refreshClabeThenOnboarding } from "@/logic/peyRefresh";
 import { canChangeMode } from "@/logic/modeRules";
 import { dedupeNotifications } from "@/logic/notificationsDedupe";
 import { validateStallForm } from "@/logic/stallForm";
@@ -91,8 +92,7 @@ export default function AccountScreen() {
     if (!profile || profile.user.role !== "owner") return undefined;
     let alive = true;
     Promise.all([
-      mesa
-        .onboarding()
+      refreshClabeThenOnboarding()
         .then((status) => ({ ok: true as const, status }))
         .catch(() => ({ ok: false as const, status: null })),
       mesa.whatsapp().catch(() => null),
@@ -122,6 +122,7 @@ export default function AccountScreen() {
         if (peyResult.ok) {
           setOnboarding(peyResult.status);
           setPeyLoadError(false);
+          void refreshProfile().catch(() => undefined);
         } else {
           setPeyLoadError(true);
         }
@@ -146,7 +147,7 @@ export default function AccountScreen() {
     return () => {
       alive = false;
     };
-  }, [profile]);
+  }, [profile, refreshProfile]);
 
   useFocusEffect(load);
 
