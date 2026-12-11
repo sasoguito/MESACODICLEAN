@@ -1,6 +1,6 @@
 import { router, type Href } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, useWindowDimensions, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import { useSession } from "@/auth/session";
@@ -54,6 +54,10 @@ export function PaySheet({
   codiBlockNonce?: number;
 }) {
   const { profile } = useSession();
+  const { width } = useWindowDimensions();
+  const desktop = width >= 768;
+  const sheetGap = desktop ? space[8] : space[12];
+  const blockPad = desktop ? space[8] : space[12];
   const role = profile?.user.role ?? "employee";
   const isOwner = role === "owner";
   const businessCodiReady = profile?.business.codi_ready;
@@ -168,8 +172,12 @@ export function PaySheet({
   const exactPesos = (total / 100).toFixed(total % 100 === 0 ? 0 : 2);
 
   return (
-    <View style={{ gap: space[12] }}>
-      <Money cents={total} size="display" accessibilityLabel={`Total ${formatCents(total)}`} />
+    <View style={{ gap: sheetGap }}>
+      <Money
+        cents={total}
+        size={desktop ? "h2" : "display"}
+        accessibilityLabel={`Total ${formatCents(total)}`}
+      />
       <Segments
         value={method}
         options={[
@@ -184,7 +192,7 @@ export function PaySheet({
           <View
             style={{
               gap: space[8],
-              padding: space[12],
+              padding: blockPad,
               borderRadius: radius.card,
               borderWidth: 1,
               borderColor: color.line,
@@ -203,10 +211,12 @@ export function PaySheet({
                 accessibilityLabel="Denominación Exacto"
                 onPress={() => onChangeReceived(exactPesos)}
                 style={{
+                  minHeight: 44,
                   paddingHorizontal: space[12],
-                  paddingVertical: space[8],
+                  paddingVertical: desktop ? space[4] : space[8],
                   borderRadius: radius.control,
                   backgroundColor: color.bg,
+                  justifyContent: "center",
                 }}>
                 <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>Exacto</Text>
               </Pressable>
@@ -217,10 +227,12 @@ export function PaySheet({
                   accessibilityLabel={`Denominación ${pesos}`}
                   onPress={() => onChangeReceived(String(Math.max(pesos, Math.ceil(total / 100))))}
                   style={{
+                    minHeight: 44,
                     paddingHorizontal: space[12],
-                    paddingVertical: space[8],
+                    paddingVertical: desktop ? space[4] : space[8],
                     borderRadius: radius.control,
                     backgroundColor: color.bg,
+                    justifyContent: "center",
                   }}>
                   <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>${pesos}</Text>
                 </Pressable>
@@ -231,7 +243,7 @@ export function PaySheet({
             <View
               style={{
                 gap: space[4],
-                padding: space[12],
+                padding: blockPad,
                 borderRadius: radius.card,
                 backgroundColor: color.okSoft,
               }}>
@@ -246,7 +258,7 @@ export function PaySheet({
           <ActionButton label={`Cobrar ${formatCents(total)}`} onPress={onChargeCash} />
         </>
       ) : (
-        <View style={{ gap: space[12] }}>
+        <View style={{ gap: sheetGap }}>
           {checking ? (
             <Text style={[typography.caption, { color: color.muted }]}>Revisando CoDi…</Text>
           ) : null}

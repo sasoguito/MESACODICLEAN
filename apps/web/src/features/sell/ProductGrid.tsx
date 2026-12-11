@@ -4,6 +4,7 @@ import { Pressable, Text, View } from "react-native";
 import type { ProductOut } from "@/api/types";
 import { avatarTone } from "@/logic/avatarTone";
 import { initialOf } from "@/logic/guide";
+import { STOCK_LOW_THRESHOLD } from "@/logic/stockAlertFilter";
 import { Money } from "@/ui/Money";
 import { color, fontFamily, radius, space, type as typography } from "@/ui/theme";
 
@@ -31,7 +32,8 @@ export function ProductGrid({
         const soldOut = !product.is_available;
         const stock = stockByProduct?.[product.id];
         const noStock = !stockStale && stock !== undefined && stock <= 0;
-        const lowStock = !stockStale && stock !== undefined && stock > 0 && stock <= 5;
+        const showStock = !stockStale && stock !== undefined && stock > 0;
+        const lowStock = showStock && stock <= STOCK_LOW_THRESHOLD;
         const blocked = soldOut || noStock;
         const tone = avatarTone(product.name);
         return (
@@ -119,8 +121,10 @@ export function ProductGrid({
                 {product.name}
               </Text>
               <Money cents={product.price_cents} size="caption" tone="muted" />
-              {lowStock ? (
-                <Text style={[typography.label, { color: color.warn }]}>Quedan {stock}</Text>
+              {showStock ? (
+                <Text style={[typography.label, { color: lowStock ? color.warn : color.muted }]}>
+                  Quedan {stock}
+                </Text>
               ) : null}
             </View>
           </Pressable>
