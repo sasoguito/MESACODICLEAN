@@ -16,6 +16,7 @@ import { EditProfileSheet } from "@/features/account/EditProfileSheet";
 import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
 import { isDayOpen } from "@/logic/money";
 import { canChangeMode } from "@/logic/modeRules";
+import { dedupeNotifications } from "@/logic/notificationsDedupe";
 import { validateStallForm } from "@/logic/stallForm";
 import { canDeactivateStall } from "@/logic/stallRules";
 import { WHATSAPP_TESTED_LABEL, loadWhatsAppPrefs } from "@/logic/whatsappPrefs";
@@ -100,7 +101,8 @@ export default function AccountScreen() {
         if (!alive) return;
         if (peyStatus) setOnboarding(peyStatus);
         if (waStatus) setWhatsapp(waStatus);
-        setNotes(inbox.items.slice(0, 5));
+        // El API puede repetir el mismo aviso de stock; dedupe en cliente (R4-4).
+        setNotes(dedupeNotifications(inbox.items).slice(0, 5));
         setLocalTested(prefs.tested);
         setStalls(stallList);
         setEmployees(employeeResult.list);
