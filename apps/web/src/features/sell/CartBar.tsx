@@ -93,45 +93,70 @@ export function CartBar({
         }}
       />
       {cart.map((line) => (
-        <View key={line.product.id} style={{ flexDirection: "row", alignItems: "center", gap: space[8] }}>
-          <Text style={[{ flex: 1 }, typography.label]}>{line.product.name}</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Quitar ${line.product.name}`}
-            onPress={() => onBump(line.product.id, -1)}
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: radius.pill,
-              backgroundColor: color.surface,
-              alignItems: "center",
-              justifyContent: "center",
-            }}>
-            <Text style={{ fontFamily: fontFamily.bold, fontSize: 18, color: color.ink }}>−</Text>
-          </Pressable>
-          <Text
-            style={{
-              fontFamily: fontFamily.semibold,
-              minWidth: 20,
-              textAlign: "center",
-              color: color.ink,
-            }}>
-            {line.quantity}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Sumar ${line.product.name}`}
-            onPress={() => onBump(line.product.id, 1)}
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: radius.pill,
-              backgroundColor: color.surface,
-              alignItems: "center",
-              justifyContent: "center",
-            }}>
-            <Text style={{ fontFamily: fontFamily.bold, fontSize: 18, color: color.ink }}>+</Text>
-          </Pressable>
+        <View key={line.product.id} style={{ gap: space[4] }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space[8] }}>
+            <Text style={[{ flex: 1 }, typography.label]}>{line.product.name}</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Quitar ${line.product.name}`}
+              onPress={() => onBump(line.product.id, -1)}
+              style={{
+                minWidth: 44,
+                minHeight: 44,
+                width: 44,
+                height: 44,
+                borderRadius: radius.pill,
+                backgroundColor: color.surface,
+                alignItems: "center",
+                justifyContent: "center",
+              }}>
+              <Text style={{ fontFamily: fontFamily.bold, fontSize: 18, color: color.ink }}>−</Text>
+            </Pressable>
+            <Text
+              style={{
+                fontFamily: fontFamily.semibold,
+                minWidth: 24,
+                textAlign: "center",
+                color: color.ink,
+              }}>
+              {line.quantity}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Sumar ${line.product.name}`}
+              onPress={() => onBump(line.product.id, 1)}
+              style={{
+                minWidth: 44,
+                minHeight: 44,
+                width: 44,
+                height: 44,
+                borderRadius: radius.pill,
+                backgroundColor: color.surface,
+                alignItems: "center",
+                justifyContent: "center",
+              }}>
+              <Text style={{ fontFamily: fontFamily.bold, fontSize: 18, color: color.ink }}>+</Text>
+            </Pressable>
+          </View>
+          <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: space[8] }}>
+            {[5, 10].map((delta) => (
+              <Pressable
+                key={delta}
+                accessibilityRole="button"
+                accessibilityLabel={`Sumar ${delta} ${line.product.name}`}
+                onPress={() => onBump(line.product.id, delta)}
+                style={{
+                  minHeight: 44,
+                  paddingHorizontal: space[12],
+                  borderRadius: radius.control,
+                  backgroundColor: color.surface,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}>
+                <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>+{delta}</Text>
+              </Pressable>
+            ))}
+          </View>
         </View>
       ))}
       {children}

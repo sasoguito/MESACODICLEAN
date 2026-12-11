@@ -217,11 +217,11 @@ export function PaySheet({
               </Pressable>
             ))}
           </View>
-          {change !== null ? (
+          {change !== null && receivedCents !== null ? (
             <Text
-              accessibilityLabel={`Cambio ${formatCents(change)}`}
-              style={[typography.h2, typography.money, { color: color.ok }]}>
-              {`Cambio ${formatCents(change)}`}
+              accessibilityLabel={`Pagas con ${formatCents(receivedCents)}. Tu cambio es ${formatCents(change)}`}
+              style={[typography.body, typography.money, { color: color.ok, fontSize: 16, fontFamily: fontFamily.semibold }]}>
+              {`Pagas con ${formatCents(receivedCents)} · Tu cambio es ${formatCents(change)}`}
             </Text>
           ) : null}
           <ActionButton label={`Cobrar ${formatCents(total)}`} onPress={onChargeCash} />

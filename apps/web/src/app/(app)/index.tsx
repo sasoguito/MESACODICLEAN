@@ -12,6 +12,7 @@ import { reportBoundsMatchMx } from "@/logic/dayLabel";
 import { guideSteps } from "@/logic/guide";
 import { hapticError } from "@/logic/haptics";
 import { formatCents } from "@/logic/money";
+import { lastSaleLine, latestActiveSale } from "@/logic/lastSale";
 import { bestDay, byRecentDays } from "@/logic/salesAnalytics";
 import { dayBoundsIso, lastDaysBounds, mxYmd } from "@/logic/salesPeriod";
 import { homeTitle } from "@/logic/tabs";
@@ -47,6 +48,7 @@ export default function HomeScreen() {
   const [stalls, setStalls] = useState<StallOut[]>([]);
   const [saleYmds, setSaleYmds] = useState<string[]>([]);
   const [weekSales, setWeekSales] = useState<SaleOut[]>([]);
+  const [lastSaleText, setLastSaleText] = useState("");
   const [chartsLoading, setChartsLoading] = useState(false);
   const [homeLoading, setHomeLoading] = useState(true);
   const [reportError, setReportError] = useState("");
@@ -140,6 +142,12 @@ export default function HomeScreen() {
     }
 
     const todaySales = todayResult.ok ? todayResult.list : [];
+    if (todayResult.ok) {
+      const latest = latestActiveSale(todaySales);
+      setLastSaleText(latest ? lastSaleLine(latest, Date.now()) : "");
+    } else {
+      setLastSaleText("");
+    }
     const salesLoadFailed = !todayResult.ok || !weekResult.ok || !monthResult.ok;
     if (salesLoadFailed) {
       const firstErr = !todayResult.ok
@@ -348,6 +356,12 @@ export default function HomeScreen() {
 
         {profile.business.mode === "colaborativo" ? (
           <Banner text="En Colaborativo supervisas. Quien vende es el empleado con su código." />
+        ) : null}
+
+        {profile.business.mode === "colaborativo" && lastSaleText ? (
+          <Text accessibilityLabel={lastSaleText} style={[typography.body, { color: color.muted }]}>
+            {lastSaleText}
+          </Text>
         ) : null}
 
         {profile.business.mode === "colaborativo" ? (
