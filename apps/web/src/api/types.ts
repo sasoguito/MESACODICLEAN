@@ -239,6 +239,7 @@ export type PeyIntegrationOut = {
   bank_entity?: string | null;
   codi_status: string | null;
   webhook_configured?: boolean;
+  webhook_url?: string | null;
   linked: boolean;
 };
 
