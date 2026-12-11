@@ -26,6 +26,7 @@ import type {
   WhatsAppStatusOut,
 } from "@/api/types";
 import { messageFromDetail } from "@/api/errorCopy";
+import { clampSalesLimit, SALES_LIMIT_MAX } from "@/logic/salesLimits";
 import {
   GET_RETRY_DELAY_MS,
   WARMUP_BANNER_AFTER_MS,
@@ -367,7 +368,7 @@ export const mesa = {
     if (stallId) params.set("stall_id", stallId);
     if (opts?.dateFrom) params.set("date_from", opts.dateFrom);
     if (opts?.dateTo) params.set("date_to", opts.dateTo);
-    if (opts?.limit != null) params.set("limit", String(opts.limit));
+    if (opts?.limit != null) params.set("limit", String(clampSalesLimit(opts.limit)));
     if (opts?.offset != null) params.set("offset", String(opts.offset));
     const query = params.toString();
     return api<SaleOut[]>(`/api/v1/sales${query ? `?${query}` : ""}`);
@@ -377,7 +378,7 @@ export const mesa = {
     stallId?: string,
     opts?: { dateFrom?: string; dateTo?: string; pageSize?: number; max?: number },
   ) {
-    const pageSize = opts?.pageSize ?? 200;
+    const pageSize = clampSalesLimit(opts?.pageSize ?? SALES_LIMIT_MAX);
     const max = opts?.max ?? 2000;
     const all: SaleOut[] = [];
     let offset = 0;
