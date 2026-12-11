@@ -21,6 +21,7 @@ import { canChangeMode } from "@/logic/modeRules";
 import { dedupeNotifications } from "@/logic/notificationsDedupe";
 import { validateStallForm } from "@/logic/stallForm";
 import { canDeactivateStall } from "@/logic/stallRules";
+import { filterResolvedStockAlerts } from "@/logic/stockAlertFilter";
 import { WHATSAPP_TESTED_LABEL, loadWhatsAppPrefs } from "@/logic/whatsappPrefs";
 import { Pill } from "@/ui/Pill";
 import { Sheet } from "@/ui/Sheet";
@@ -99,13 +100,30 @@ export default function AccountScreen() {
         .catch(() => ({ ok: false as const, list: [] as EmployeeOut[] })),
       mesa.sessions().catch(() => [] as DaySessionOut[]),
       mesa.products().catch(() => []),
+      mesa.stock().catch(() => []),
     ])
-      .then(([peyStatus, waStatus, inbox, prefs, stallList, employeeResult, sessionList, productList]) => {
+      .then(
+        ([
+          peyStatus,
+          waStatus,
+          inbox,
+          prefs,
+          stallList,
+          employeeResult,
+          sessionList,
+          productList,
+          stockList,
+        ]) => {
         if (!alive) return;
         if (peyStatus) setOnboarding(peyStatus);
         if (waStatus) setWhatsapp(waStatus);
-        // El API puede repetir el mismo aviso de stock; dedupe en cliente (R4-4).
-        setNotes(dedupeNotifications(inbox.items).slice(0, 5));
+        // El API puede repetir el mismo aviso de stock; dedupe + oculta resueltos.
+        setNotes(
+          filterResolvedStockAlerts(dedupeNotifications(inbox.items), {
+            products: productList,
+            stockLevels: stockList,
+          }).slice(0, 5),
+        );
         setLocalTested(prefs.tested);
         setStalls(stallList);
         setEmployees(employeeResult.list);
