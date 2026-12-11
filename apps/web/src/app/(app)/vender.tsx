@@ -1,7 +1,16 @@
 import NetInfo from "@react-native-community/netinfo";
 import { router, useFocusEffect, type Href } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import {
+  AppState,
+  type AppStateStatus,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import { cashIdempotencyKey, codiIdempotencyKey } from "@/api/saleWrite";
@@ -32,6 +41,7 @@ import { canSell } from "@/logic/guide";
 import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
 import { formatCents, isDayOpen, pesosToCents } from "@/logic/money";
 import { isStockStale, stockMapFromLevels } from "@/logic/stockCap";
+import { applySaleToStock, type SaleStockLine } from "@/logic/stockMath";
 import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState } from "@/ui/ErrorState";
 import { Money } from "@/ui/Money";
@@ -108,6 +118,22 @@ export default function SellScreen() {
     }
   }, []);
 
+  const cartStockLines = useCallback((): SaleStockLine[] => {
+    return flow.state.cart.map((line) => ({
+      product_id: line.product.id,
+      quantity: line.quantity,
+    }));
+  }, [flow.state.cart]);
+
+  /** Tras cobro pagado o cola offline: descuento local inmediato + recarga del servidor. */
+  const refreshStockAfterSale = useCallback(
+    (lines: SaleStockLine[]) => {
+      setStockByProduct((prev) => applySaleToStock(prev, lines));
+      void loadStock(stallId);
+    },
+    [loadStock, stallId],
+  );
+
   const fetchLists = useCallback(async () => {
     const tasks: Promise<unknown>[] = [mesa.stalls(), mesa.products()];
     if (collaborativoOwner) tasks.push(mesa.report().catch(() => null));
@@ -150,6 +176,22 @@ export default function SellScreen() {
   }, [fetchLists, setFlowError]);
 
   useFocusEffect(load);
+
+  // Recarga inventario al enfocar la pantalla (además del load completo).
+  useFocusEffect(
+    useCallback(() => {
+      void loadStock(stallId);
+    }, [loadStock, stallId]),
+  );
+
+  // Recarga inventario al volver la app a primer plano.
+  useEffect(() => {
+    const onChange = (next: AppStateStatus) => {
+      if (next === "active") void loadStock(stallId);
+    };
+    const sub = AppState.addEventListener("change", onChange);
+    return () => sub.remove();
+  }, [loadStock, stallId]);
 
   async function onRefresh() {
     setRefreshing(true);
@@ -281,8 +323,10 @@ export default function SellScreen() {
     try {
       const day = await ensureSession();
       payload.day_session_id = day.id;
+      const soldLines = cartStockLines();
       const sale = await mesa.createSale(payload);
       flow.paid(sale);
+      refreshStockAfterSale(soldLines);
       void hapticSuccess();
       setNotice(`Cobrado ${sale.folio}. Cambio ${formatCents(sale.change_cents)}.`);
     } catch (err) {
@@ -293,6 +337,7 @@ export default function SellScreen() {
           payload.day_session_id = day.id;
           payload.offline = true;
           if (!businessId) throw err;
+          const soldLines = cartStockLines();
           const queuedResult = await enqueueOfflineSaleForBusiness(businessId, payload);
           if (!queuedResult.ok) {
             flow.setError(queuedResult.message);
@@ -302,6 +347,7 @@ export default function SellScreen() {
           flow.cancel();
           setCheckoutOpen(false);
           setQtyProduct(null);
+          refreshStockAfterSale(soldLines);
           setNotice("Sin red: la venta quedó en la cola offline.");
           return;
         } catch {
@@ -329,10 +375,12 @@ export default function SellScreen() {
   async function resolvePaidFromIntent(checked: PaymentIntentOut) {
     if (!isIntentPaid(checked)) return;
     if (checked.sale_id) {
+      const soldLines = cartStockLines();
       const sales = await mesa.sales(stallId ?? undefined);
       const found = sales.find((item) => item.id === checked.sale_id);
       if (found) {
         flow.paid(found);
+        refreshStockAfterSale(soldLines);
         await celebratePaid(found);
         return;
       }
@@ -346,6 +394,7 @@ export default function SellScreen() {
     if (!draftKey) return flow.setError("El carrito no tiene clave de cobro.");
     try {
       const day = await ensureSession();
+      const soldLines = cartStockLines();
       const result = await mesa.codi({
         stall_id: stallId,
         day_session_id: day.id,
@@ -356,6 +405,7 @@ export default function SellScreen() {
       flow.openCodi(result.intent);
       if (result.sale && isIntentPaid(result.intent)) {
         flow.paid(result.sale);
+        refreshStockAfterSale(soldLines);
         await celebratePaid(result.sale);
       }
     } catch (err) {

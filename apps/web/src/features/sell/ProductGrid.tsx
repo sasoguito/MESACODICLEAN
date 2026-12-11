@@ -120,7 +120,7 @@ export function ProductGrid({
               </Text>
               <Money cents={product.price_cents} size="caption" tone="muted" />
               {lowStock ? (
-                <Text style={[typography.caption, { color: color.warn }]}>Quedan {stock}</Text>
+                <Text style={[typography.label, { color: color.warn }]}>Quedan {stock}</Text>
               ) : null}
             </View>
           </Pressable>
