@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Modal, Platform, Pressable, ScrollView, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { sheetKeyAction } from "@/ui/sheetKeys";
+import { sheetKeyAction, shouldRestoreFocus } from "@/ui/sheetKeys";
 import { color, fontFamily, radius, shadow, space, type as typography } from "@/ui/theme";
 
 export function Sheet({
@@ -28,43 +28,66 @@ export function Sheet({
 }) {
   const insets = useSafeAreaInsets();
   const openerRef = useRef<Element | null>(null);
+  const onCloseRef = useRef(onClose);
+  const onEnterRef = useRef(onEnter);
+  const visibleRef = useRef(visible);
 
   useEffect(() => {
-    if (!visible || Platform.OS !== "web" || typeof document === "undefined") return;
+    onCloseRef.current = onClose;
+    onEnterRef.current = onEnter;
+  }, [onClose, onEnter]);
 
-    openerRef.current = document.activeElement;
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") {
+      visibleRef.current = visible;
+      return;
+    }
+
+    const prevVisible = visibleRef.current;
+    visibleRef.current = visible;
+
+    if (visible && !prevVisible) {
+      openerRef.current = document.activeElement;
+    }
+
+    if (!visible) {
+      if (shouldRestoreFocus(prevVisible, visible)) {
+        const opener = openerRef.current;
+        openerRef.current = null;
+        if (opener && typeof (opener as HTMLElement).focus === "function") {
+          try {
+            (opener as HTMLElement).focus();
+          } catch {
+            // ignore focus restore failures
+          }
+        }
+      }
+      return;
+    }
 
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       const action = sheetKeyAction(event.key, {
-        hasPrimary: Boolean(onEnter),
+        hasPrimary: Boolean(onEnterRef.current),
         targetTag: target?.tagName,
         contentEditable: Boolean(target?.isContentEditable),
       });
       if (action === "close") {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
-      if (action === "primary" && onEnter) {
+      if (action === "primary" && onEnterRef.current) {
         event.preventDefault();
-        onEnter();
+        onEnterRef.current();
       }
     };
 
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
-      const opener = openerRef.current;
-      if (opener && typeof (opener as HTMLElement).focus === "function") {
-        try {
-          (opener as HTMLElement).focus();
-        } catch {
-          // ignore focus restore failures
-        }
-      }
     };
-  }, [visible, onClose, onEnter]);
+  }, [visible]);
 
   if (fullscreen) {
     return (

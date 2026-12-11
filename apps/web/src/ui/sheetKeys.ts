@@ -9,3 +9,8 @@ export function sheetKeyAction(
   if (tag === "textarea" || opts.contentEditable) return null;
   return "primary";
 }
+
+/** Solo al cerrar la hoja (true → false) se restaura el foco al opener. */
+export function shouldRestoreFocus(prevVisible: boolean, nextVisible: boolean): boolean {
+  return prevVisible && !nextVisible;
+}
