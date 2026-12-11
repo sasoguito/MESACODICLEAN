@@ -122,6 +122,23 @@ Devuelve `[{ key, total_cents, sales_count, cash_cents, codi_cents, card_cents }
 
 ---
 
+## B10 · Zona horaria del negocio (día civil)
+
+**Problema:** en Render el reloj del servidor es UTC. A las 18:12 de México ya es el día siguiente en UTC, así que "hoy", la llegada y el reporte diario se desfasaban aunque `business.timezone = America/Mexico_City`.
+
+**Corregir en el repo del API (`sasoguito/MESA`)**
+- `GET /api/v1/reports/summary?period=today|yesterday|week|month` calcula la ventana con el día civil de `business.timezone` y responde `start` / `end` en UTC **con offset** (`Z` / `+00:00`) más `timezone`.
+- Aceptar además `date_from` y `date_to` (`YYYY-MM-DD`, inclusive, en la zona del negocio); juntos marcan `period=custom`.
+- `POST /attendance/check-in` y `POST /attendance/respond`: si no llega `work_date`, usar `local_day(business.timezone)`, nunca `date.today()` del servidor.
+- `POST /reports/daily` sin `report_date` y el nombre del CSV de exportación: misma regla.
+- Apertura de día y cortes siguen anclados a la sesión (`day_sessions` / `cash_cuts`); no inventan fecha UTC aparte.
+
+**Pruebas**
+- Reloj fijo a `00:12 UTC` con zona México → "hoy" = día anterior en UTC; `work_date` de check-in/respond = ese día.
+- Cambio de día exactamente a las `00:00` locales (06:00 UTC sin DST).
+
+---
+
 ## Calidad (aplica a todo)
 
 - Migraciones Alembic reversibles; sin cambios destructivos.
