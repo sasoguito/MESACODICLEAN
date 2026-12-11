@@ -3878,6 +3878,54 @@
           }
         }
       }
+    },
+    "/api/v1/cash-cuts/preview": {
+      "get": {
+        "tags": [
+          "cash-cuts"
+        ],
+        "summary": "Preview Cash Cut",
+        "operationId": "preview_cash_cut_api_v1_cash_cuts_preview_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "day_session_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Day Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashCutPreviewOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8623,6 +8671,35 @@
           "contacts"
         ],
         "title": "WhatsAppStatusOut"
+      },
+      "CashCutPreviewOut": {
+        "properties": {
+          "expected_cash_cents": {
+            "type": "integer",
+            "title": "Expected Cash Cents"
+          },
+          "expected_codi_cents": {
+            "type": "integer",
+            "title": "Expected Codi Cents"
+          },
+          "expected_card_cents": {
+            "type": "integer",
+            "title": "Expected Card Cents"
+          },
+          "opening_cash_cents": {
+            "type": "integer",
+            "title": "Opening Cash Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_cash_cents",
+          "expected_codi_cents",
+          "expected_card_cents",
+          "opening_cash_cents"
+        ],
+        "title": "CashCutPreviewOut"
       }
     },
     "securitySchemes": {

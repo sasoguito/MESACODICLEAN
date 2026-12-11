@@ -85,12 +85,16 @@ export default function AccountScreen() {
   const [stallAddress, setStallAddress] = useState("");
   const [stallFormError, setStallFormError] = useState("");
   const [savingStall, setSavingStall] = useState(false);
+  const [peyLoadError, setPeyLoadError] = useState(false);
 
   const load = useCallback(() => {
     if (!profile || profile.user.role !== "owner") return undefined;
     let alive = true;
     Promise.all([
-      mesa.onboarding().catch(() => null),
+      mesa
+        .onboarding()
+        .then((status) => ({ ok: true as const, status }))
+        .catch(() => ({ ok: false as const, status: null })),
       mesa.whatsapp().catch(() => null),
       mesa.notifications().catch(() => ({ items: [] as NotificationOut[] })),
       loadWhatsAppPrefs(),
@@ -104,7 +108,7 @@ export default function AccountScreen() {
     ])
       .then(
         ([
-          peyStatus,
+          peyResult,
           waStatus,
           inbox,
           prefs,
@@ -115,7 +119,12 @@ export default function AccountScreen() {
           stockList,
         ]) => {
         if (!alive) return;
-        if (peyStatus) setOnboarding(peyStatus);
+        if (peyResult.ok) {
+          setOnboarding(peyResult.status);
+          setPeyLoadError(false);
+        } else {
+          setPeyLoadError(true);
+        }
         if (waStatus) setWhatsapp(waStatus);
         // El API puede repetir el mismo aviso de stock; dedupe + oculta resueltos.
         setNotes(
@@ -326,10 +335,16 @@ export default function AccountScreen() {
     }
   }
 
-  const peyReady = Boolean(onboarding?.pey.linked || onboarding?.pey.clabe_configured);
+  const clabeStatus = (onboarding?.pey.codi_status || "").toUpperCase();
+  const clabeActive = clabeStatus === "ACTIVE";
+  const clabeValidating =
+    clabeStatus === "PENDING" ||
+    clabeStatus === "PROCESSING" ||
+    profile.business.pey_status === "pending_clabe";
   const peyReadiness = codiReadiness(onboarding, profile.business);
   const peySummary = peyPhaseSummary(peyReadiness.phase, peyReadiness.missing);
-  const peyPendingClabe = peyReadiness.phase === "pending_clabe";
+  const peyPendingClabe = peyReadiness.phase === "pending_clabe" || clabeValidating;
+  const apiKeyConfigured = Boolean(onboarding?.pey.api_key_configured);
 
   return (
     <Screen>
@@ -489,34 +504,49 @@ export default function AccountScreen() {
             </Section>
 
             <Section title="Cobros con Pey">
-              <Text style={typography.body}>
-                {peyPendingClabe
-                  ? PEY_PENDING_CLABE_BANNER
-                  : (onboarding?.state_label ?? "Pey sin configurar")}
-              </Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[8] }}>
-                <Pill
-                  label={
-                    peyPendingClabe || onboarding?.pey.api_key_configured
-                      ? "API key"
-                      : "Sin API key"
-                  }
-                  tone={
-                    peyPendingClabe || onboarding?.pey.api_key_configured ? "ok" : "warn"
-                  }
-                />
-                <Pill
-                  label={peyReady ? "CLABE" : peyPendingClabe ? "CLABE en validación" : "Sin CLABE"}
-                  tone={peyReady ? "ok" : peyPendingClabe ? "warn" : "warn"}
-                />
-                <Pill
-                  label={onboarding?.pey.webhook_configured ? "Webhook" : "Sin webhook"}
-                  tone={onboarding?.pey.webhook_configured ? "ok" : "warn"}
-                />
-              </View>
-              <Text style={[typography.body, { color: peyPendingClabe ? color.warn : color.muted }]}>
-                {peyPendingClabe ? PEY_PENDING_CLABE_BANNER : peySummary}
-              </Text>
+              {peyLoadError ? (
+                <View style={{ gap: space[8] }}>
+                  <Banner tone="error" text="No se pudo consultar Pey" />
+                  <ActionButton
+                    tone="outline"
+                    label="Reintentar"
+                    onPress={() => {
+                      load();
+                    }}
+                  />
+                </View>
+              ) : (
+                <>
+                  <Text style={typography.body}>
+                    {peyPendingClabe
+                      ? PEY_PENDING_CLABE_BANNER
+                      : (onboarding?.state_label ?? "Pey sin configurar")}
+                  </Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[8] }}>
+                    <Pill
+                      label={apiKeyConfigured ? "API key" : "Sin API key"}
+                      tone={apiKeyConfigured ? "ok" : "warn"}
+                    />
+                    <Pill
+                      label={
+                        clabeActive
+                          ? "CLABE"
+                          : clabeValidating || peyPendingClabe
+                            ? "CLABE en validación"
+                            : "Sin CLABE"
+                      }
+                      tone={clabeActive ? "ok" : "warn"}
+                    />
+                    <Pill
+                      label={onboarding?.pey.webhook_configured ? "Webhook" : "Sin webhook"}
+                      tone={onboarding?.pey.webhook_configured ? "ok" : "warn"}
+                    />
+                  </View>
+                  <Text style={[typography.body, { color: peyPendingClabe ? color.warn : color.muted }]}>
+                    {peyPendingClabe ? PEY_PENDING_CLABE_BANNER : peySummary}
+                  </Text>
+                </>
+              )}
               <ActionButton
                 tone="codi"
                 label="Asistente Pey"

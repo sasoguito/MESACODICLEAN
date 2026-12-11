@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 
 import { ApiError, mesa, setTokens } from "@/api/client";
 import { useSession } from "@/auth/session";
@@ -103,8 +103,9 @@ export default function RegisterScreen() {
     }
     const phone = normalizeMxPhone(draft.phone);
     if (!phone) return setError("El teléfono debe tener 10 dígitos.");
+    let auth;
     try {
-      const auth = await mesa.register({
+      auth = await mesa.register({
         business_name: draft.businessName.trim(),
         mode: draft.mode,
         owner_name: draft.ownerName.trim(),
@@ -120,11 +121,22 @@ export default function RegisterScreen() {
         reference: draft.reference.trim() || null,
         timezone: "America/Mexico_City",
       });
-      setTokens(auth.access_token, auth.refresh_token);
-      const address = [draft.street, draft.colony, draft.municipality, draft.state, draft.postalCode]
-        .map((part) => part.trim())
-        .filter(Boolean)
-        .join(", ");
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        setError("Ese correo ya tiene una cuenta. Entra o usa otro correo.");
+        return;
+      }
+      setError(err instanceof ApiError ? err.message : "No se pudo crear el negocio.");
+      return;
+    }
+
+    setTokens(auth.access_token, auth.refresh_token);
+    const address = [draft.street, draft.colony, draft.municipality, draft.state, draft.postalCode]
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .join(", ");
+    let peyDeferred = false;
+    try {
       await mesa.createStall({ name: draft.stallName.trim(), address: address || null });
       if (draft.apiKey.trim()) await mesa.savePeyKey(draft.apiKey.trim());
       if (wantsClabe) {
@@ -135,15 +147,18 @@ export default function RegisterScreen() {
           entity: draft.entity,
         });
       }
-      await signIn(auth);
-      router.replace("/");
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        setError("Ese correo ya tiene una cuenta. Entra o usa otro correo.");
-        return;
-      }
-      setError(err instanceof ApiError ? err.message : "No se pudo crear el negocio.");
+    } catch {
+      // Cuenta ya creada: no mostrar "correo ya tiene cuenta"; Pey se configura en Cuenta.
+      peyDeferred = true;
     }
+    await signIn(auth);
+    if (peyDeferred) {
+      Alert.alert(
+        "Cuenta lista",
+        "Tu cuenta se creó. Pey se puede configurar después en Cuenta.",
+      );
+    }
+    router.replace("/");
   }
 
   const emailTaken = error.startsWith("Ese correo ya tiene una cuenta");

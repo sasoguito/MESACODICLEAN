@@ -7,6 +7,7 @@ import { ApiError, mesa } from "@/api/client";
 import {
   WASTE_REASONS,
   type CashCutOut,
+  type CashCutPreviewOut,
   type CreditOut,
   type ExpenseOut,
   type ProductOut,
@@ -60,6 +61,7 @@ export default function SalesScreen() {
   const [cuts, setCuts] = useState<CashCutOut[]>([]);
   const [summary, setSummary] = useState<ReportSummaryOut | null>(null);
   const [cutSummary, setCutSummary] = useState<ReportSummaryOut | null>(null);
+  const [cutPreview, setCutPreview] = useState<CashCutPreviewOut | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [customer, setCustomer] = useState("");
@@ -116,7 +118,9 @@ export default function SalesScreen() {
       ]);
     const active = stallList.filter((stall) => stall.is_active);
     setStalls(active);
-    setStallId((current) => current ?? profile?.employee?.default_stall_id ?? active[0]?.id ?? null);
+    const resolvedStallId =
+      stallId ?? profile?.employee?.default_stall_id ?? active[0]?.id ?? null;
+    setStallId((current) => current ?? resolvedStallId);
     setProducts(productList);
     setProductId((current) => current ?? productList[0]?.id ?? null);
     setSales(saleList);
@@ -130,7 +134,22 @@ export default function SalesScreen() {
     setReportText(
       `${formatCents(periodSummary.sales.total_cents)} en ${periodSummary.sales.sales_count} ventas. Gastos ${formatCents(periodSummary.expenses.total_cents)}. Merma ${periodSummary.waste.units} pzas. Utilidad ${formatCents(periodSummary.utility_cents)}.`,
     );
-  }, [period, chartDays, profile?.employee?.default_stall_id]);
+    if (resolvedStallId) {
+      try {
+        const sessions = await mesa.sessions(resolvedStallId);
+        const open = sessions.find(isDayOpen);
+        if (open) {
+          setCutPreview(await mesa.cashCutPreview(open.id));
+        } else {
+          setCutPreview(null);
+        }
+      } catch {
+        setCutPreview(null);
+      }
+    } else {
+      setCutPreview(null);
+    }
+  }, [period, chartDays, profile?.employee?.default_stall_id, stallId]);
 
   const load = useCallback(() => {
     let alive = true;
@@ -168,8 +187,8 @@ export default function SalesScreen() {
   }
 
   const countedCents = pesosToCents(counted);
-  const expectedCash = cutSummary?.sales.cash_cents ?? 0;
-  const expectedCodi = cutSummary?.sales.codi_cents ?? 0;
+  const expectedCash = cutPreview?.expected_cash_cents ?? cutSummary?.sales.cash_cents ?? 0;
+  const expectedCodi = cutPreview?.expected_codi_cents ?? cutSummary?.sales.codi_cents ?? 0;
   const differenceCents = countedCents === null ? null : countedCents - expectedCash;
 
   async function createCredit() {
@@ -240,6 +259,7 @@ export default function SalesScreen() {
       });
       setCuts(await mesa.cashCuts(stallId));
       setCutSummary(await mesa.report("today"));
+      setCutPreview(null);
       setCounted("");
       setCutReasonNote("");
       setNotice(`Día cerrado · ${cut.result}. Diferencia ${formatCents(cut.difference_cents)}.`);

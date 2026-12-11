@@ -330,20 +330,22 @@ export default function ProductsScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space[12] }}>
           <Title>Productos</Title>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Nuevo producto"
-            onPress={openNew}
-            style={{
-              minHeight: 44,
-              paddingHorizontal: space[12],
-              borderRadius: radius.control,
-              backgroundColor: color.ink,
-              alignItems: "center",
-              justifyContent: "center",
-            }}>
-            <Text style={[typography.label, { color: color.bg, fontFamily: fontFamily.semibold }]}>Nuevo</Text>
-          </Pressable>
+          {isOwner ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Nuevo producto"
+              onPress={openNew}
+              style={{
+                minHeight: 44,
+                paddingHorizontal: space[12],
+                borderRadius: radius.control,
+                backgroundColor: color.ink,
+                alignItems: "center",
+                justifyContent: "center",
+              }}>
+              <Text style={[typography.label, { color: color.bg, fontFamily: fontFamily.semibold }]}>Nuevo</Text>
+            </Pressable>
+          ) : null}
         </View>
 
         <Segments
@@ -421,9 +423,13 @@ export default function ProductsScreen() {
                 </View>
                 <EmptyState
                   title="Aún no hay productos"
-                  message="Registra el primero con foto y precio para empezar a vender."
-                  actionLabel="Registrar primer producto"
-                  onAction={openNew}
+                  message={
+                    isOwner
+                      ? "Registra el primero con foto y precio para empezar a vender."
+                      : "Pide al dueño que registre productos para vender."
+                  }
+                  actionLabel={isOwner ? "Registrar primer producto" : undefined}
+                  onAction={isOwner ? openNew : undefined}
                 />
               </View>
             ) : visible.length === 0 ? (

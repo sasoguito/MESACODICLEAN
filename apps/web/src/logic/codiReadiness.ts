@@ -83,21 +83,25 @@ export function codiReadiness(
   }
 
   if (!onboarding) {
-    const missing = ["Falta la API key", "Falta la CLABE", "Falta el secreto del webhook"];
-    return { ready: false, phase: "incomplete", missing };
+    // Sin payload: no inventar "Falta la API key" (red / desconocido).
+    return { ready: false, phase: "incomplete", missing: [] };
   }
 
   const pey = onboarding.pey;
   const missing: string[] = [];
   if (!pey.api_key_configured) missing.push("Falta la API key");
-  if (!pey.clabe_configured) missing.push("Falta la CLABE");
+  const codiStatus = (pey.codi_status || "").toUpperCase();
+  const clabePending =
+    Boolean(pey.clabe_configured) &&
+    (codiStatus === "PENDING" || codiStatus === "PROCESSING");
+  if (!pey.clabe_configured || clabePending) missing.push("Falta la CLABE");
   if (!pey.webhook_configured) missing.push("Falta el secreto del webhook");
 
-  // API key + webhook listos, solo falta CLABE (alta o aprobación) → pending_clabe.
+  // API key + webhook listos, CLABE ausente o en validación → pending_clabe.
   if (
     pey.api_key_configured &&
     pey.webhook_configured &&
-    !pey.clabe_configured
+    (!pey.clabe_configured || clabePending)
   ) {
     return { ready: false, phase: "pending_clabe", missing };
   }
@@ -220,5 +224,7 @@ export function codiUnavailableCopy(
 export function peyPhaseSummary(phase: CodiPhase, missing: string[]): string {
   if (phase === "ready") return "CoDi listo";
   if (phase === "pending_clabe") return PEY_PENDING_CLABE_BANNER;
+  // Sin missing concretos (p. ej. onboarding aún no cargado): no inventar pasos.
+  if (missing.length === 0) return "Pey sin configurar";
   return peyStepsSummary(missing);
 }

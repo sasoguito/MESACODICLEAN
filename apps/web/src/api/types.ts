@@ -181,6 +181,13 @@ export type CashCutOut = {
   created_at: string;
 };
 
+export type CashCutPreviewOut = {
+  expected_cash_cents: number;
+  expected_codi_cents: number;
+  expected_card_cents: number;
+  opening_cash_cents: number;
+};
+
 export type PaymentIntentOut = {
   id: string;
   sale_id: string | null;

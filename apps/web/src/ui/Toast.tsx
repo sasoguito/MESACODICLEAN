@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { color, radius, space, type as typography } from "@/ui/theme";
@@ -9,6 +10,8 @@ const tones: Record<ToastTone, { bg: string; fg: string; border: string }> = {
   warn: { bg: color.warnSoft, fg: color.warn, border: color.warnSoft },
   danger: { bg: color.dangerSoft, fg: color.danger, border: color.dangerSoft },
 };
+
+const AUTO_DISMISS_MS = 4500;
 
 /** Reemplaza banners de éxito / aviso puntual. */
 export function Toast({
@@ -23,6 +26,13 @@ export function Toast({
   accessibilityLabel?: string;
 }) {
   const colors = tones[tone];
+
+  useEffect(() => {
+    if (!onDismiss) return;
+    const timer = setTimeout(onDismiss, AUTO_DISMISS_MS);
+    return () => clearTimeout(timer);
+  }, [message, onDismiss]);
+
   return (
     <View
       accessibilityRole="alert"

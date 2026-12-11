@@ -59,10 +59,10 @@ test("codiReadiness lista faltantes en español", () => {
   ]);
 });
 
-test("codiReadiness sin onboarding marca todo faltante", () => {
+test("codiReadiness sin onboarding no inventa faltantes", () => {
   assert.equal(codiReadiness(null).ready, false);
   assert.equal(codiReadiness(null).phase, "incomplete");
-  assert.equal(codiReadiness(null).missing.length, 3);
+  assert.deepEqual(codiReadiness(null).missing, []);
 });
 
 test("codiReadiness: API key + webhook sin CLABE → pending_clabe", () => {
@@ -70,6 +70,15 @@ test("codiReadiness: API key + webhook sin CLABE → pending_clabe", () => {
   assert.equal(result.ready, false);
   assert.equal(result.phase, "pending_clabe");
   assert.deepEqual(result.missing, ["Falta la CLABE"]);
+});
+
+test("codiReadiness: CLABE PENDING → pending_clabe aunque clabe_configured", () => {
+  const result = codiReadiness(
+    status({ clabe_configured: true, codi_status: "PENDING", linked: false }),
+  );
+  assert.equal(result.ready, false);
+  assert.equal(result.phase, "pending_clabe");
+  assert.ok(result.missing.includes("Falta la CLABE"));
 });
 
 test("codiReadiness: business.pey_status pending_clabe gana", () => {
