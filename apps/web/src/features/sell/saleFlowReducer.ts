@@ -1,4 +1,5 @@
 import type { PaymentIntentOut, ProductOut, SaleOut } from "@/api/types";
+import { capQuantity } from "../../logic/stockCap.ts";
 
 export type CartLine = { product: ProductOut; quantity: number };
 
@@ -16,8 +17,22 @@ export type SaleFlowState = {
 };
 
 export type SaleFlowAction =
-  | { type: "addItem"; product: ProductOut; nextKey: string }
-  | { type: "bump"; productId: string; delta: number; nextKey: string }
+  | {
+      type: "addItem";
+      product: ProductOut;
+      nextKey: string;
+      /** Inventario fresco; omitir o `stale` para no limitar. */
+      stock?: number | null;
+      stale?: boolean;
+    }
+  | {
+      type: "bump";
+      productId: string;
+      delta: number;
+      nextKey: string;
+      stock?: number | null;
+      stale?: boolean;
+    }
   | { type: "openCash"; received: string }
   | { type: "openCodi"; intent: PaymentIntentOut }
   | { type: "intentUpdated"; intent: PaymentIntentOut }
@@ -76,13 +91,23 @@ function phaseAfterCartEdit(phase: SalePhase): SalePhase {
 export function saleFlowReducer(state: SaleFlowState, action: SaleFlowAction): SaleFlowState {
   switch (action.type) {
     case "addItem": {
-      const cart = upsertCart(state.cart, action.product, 1);
+      const current = state.cart.find((line) => line.product.id === action.product.id)?.quantity ?? 0;
+      const nextQty = capQuantity(current + 1, action.stock, Boolean(action.stale));
+      if (nextQty <= current) return state;
+      const cart = upsertCart(state.cart, action.product, nextQty - current);
       if (cartFingerprint(cart) === cartFingerprint(state.cart)) return state;
       // Nueva clave en cada cambio de carrito (vacío→lleno o cantidad/ítems).
       return { cart, draftKey: action.nextKey, phase: phaseAfterCartEdit(state.phase) };
     }
     case "bump": {
-      const cart = bumpCart(state.cart, action.productId, action.delta);
+      const current = state.cart.find((line) => line.product.id === action.productId)?.quantity ?? 0;
+      const desired = current + action.delta;
+      const nextQty =
+        action.delta > 0
+          ? capQuantity(desired, action.stock, Boolean(action.stale))
+          : Math.max(0, desired);
+      if (nextQty === current) return state;
+      const cart = bumpCart(state.cart, action.productId, nextQty - current);
       if (cart.length === 0) return cleared();
       if (cartFingerprint(cart) === cartFingerprint(state.cart)) return state;
       return {

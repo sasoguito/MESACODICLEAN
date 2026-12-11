@@ -11,12 +11,16 @@ export function ProductGrid({
   products,
   tileWidth,
   quantities,
+  stockByProduct,
+  stockStale,
   onAdd,
   onEditQuantity,
 }: {
   products: ProductOut[];
   tileWidth: number;
   quantities: Record<string, number>;
+  stockByProduct?: Record<string, number>;
+  stockStale?: boolean;
   onAdd: (product: ProductOut) => void;
   onEditQuantity: (product: ProductOut) => void;
 }) {
@@ -25,16 +29,26 @@ export function ProductGrid({
       {products.map((product) => {
         const qty = quantities[product.id] ?? 0;
         const soldOut = !product.is_available;
+        const stock = stockByProduct?.[product.id];
+        const noStock = !stockStale && stock !== undefined && stock <= 0;
+        const lowStock = !stockStale && stock !== undefined && stock > 0 && stock <= 5;
+        const blocked = soldOut || noStock;
         const tone = avatarTone(product.name);
         return (
           <Pressable
             key={product.id}
             accessibilityRole="button"
-            accessibilityLabel={soldOut ? `${product.name} agotado` : `Agregar ${product.name}`}
-            disabled={soldOut}
+            accessibilityLabel={
+              soldOut
+                ? `${product.name} agotado`
+                : noStock
+                  ? `${product.name} sin inventario`
+                  : `Agregar ${product.name}`
+            }
+            disabled={blocked}
             onPress={() => onAdd(product)}
             onLongPress={() => {
-              if (!soldOut) onEditQuantity(product);
+              if (!blocked) onEditQuantity(product);
             }}
             delayLongPress={350}
             style={{
@@ -44,14 +58,14 @@ export function ProductGrid({
               borderWidth: 1,
               borderColor: color.line,
               overflow: "hidden",
-              opacity: soldOut ? 0.55 : 1,
+              opacity: blocked ? 0.55 : 1,
             }}>
             <View
               style={{
                 height: 112,
                 alignItems: "center",
                 justifyContent: "center",
-                backgroundColor: soldOut ? color.surface : tone,
+                backgroundColor: blocked ? color.surface : tone,
               }}>
               {product.photo_url ? (
                 <Image
@@ -83,7 +97,7 @@ export function ProductGrid({
                   <Text style={{ color: color.bg, fontFamily: fontFamily.semibold, fontSize: 12 }}>{qty}</Text>
                 </View>
               ) : null}
-              {soldOut ? (
+              {soldOut || noStock ? (
                 <View
                   style={{
                     position: "absolute",
@@ -94,7 +108,9 @@ export function ProductGrid({
                     paddingVertical: 4,
                     alignItems: "center",
                   }}>
-                  <Text style={[typography.caption, { color: color.bg }]}>Agotado</Text>
+                  <Text style={[typography.caption, { color: color.bg }]}>
+                    {soldOut ? "Agotado" : "Sin inventario"}
+                  </Text>
                 </View>
               ) : null}
             </View>
@@ -103,6 +119,9 @@ export function ProductGrid({
                 {product.name}
               </Text>
               <Money cents={product.price_cents} size="caption" tone="muted" />
+              {lowStock ? (
+                <Text style={[typography.caption, { color: color.warn }]}>Quedan {stock}</Text>
+              ) : null}
             </View>
           </Pressable>
         );

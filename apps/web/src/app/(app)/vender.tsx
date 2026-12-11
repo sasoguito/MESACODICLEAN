@@ -31,6 +31,7 @@ import {
 import { canSell } from "@/logic/guide";
 import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
 import { formatCents, isDayOpen, pesosToCents } from "@/logic/money";
+import { isStockStale, stockMapFromLevels } from "@/logic/stockCap";
 import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState } from "@/ui/ErrorState";
 import { Money } from "@/ui/Money";
@@ -61,6 +62,8 @@ export default function SellScreen() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [qtyProduct, setQtyProduct] = useState<ProductOut | null>(null);
   const [report, setReport] = useState<ReportSummaryOut | null>(null);
+  const [stockByProduct, setStockByProduct] = useState<Record<string, number>>({});
+  const [stockFetchedAt, setStockFetchedAt] = useState<number | null>(null);
 
   const sells = profile
     ? canSell(profile.user.role, profile.business.mode, profile.employee?.can_sell ?? true)
@@ -89,6 +92,22 @@ export default function SellScreen() {
     }
   }, []);
 
+  const loadStock = useCallback(async (forStall: string | null) => {
+    if (!forStall) {
+      setStockByProduct({});
+      setStockFetchedAt(null);
+      return;
+    }
+    try {
+      const levels = await mesa.stock(forStall);
+      setStockByProduct(stockMapFromLevels(levels));
+      setStockFetchedAt(Date.now());
+    } catch {
+      // Sin inventario fresco: no bloqueamos el carrito (servidor decide).
+      setStockFetchedAt(null);
+    }
+  }, []);
+
   const fetchLists = useCallback(async () => {
     const tasks: Promise<unknown>[] = [mesa.stalls(), mesa.products()];
     if (collaborativoOwner) tasks.push(mesa.report().catch(() => null));
@@ -104,8 +123,9 @@ export default function SellScreen() {
       const sessions = await mesa.sessions(next);
       setSession(sessions.find(isDayOpen) ?? null);
     }
+    await loadStock(next);
     await refreshQueue();
-  }, [collaborativoOwner, profile?.employee?.default_stall_id, refreshQueue]);
+  }, [collaborativoOwner, loadStock, profile?.employee?.default_stall_id, refreshQueue]);
 
   const load = useCallback(() => {
     let alive = true;
@@ -176,15 +196,43 @@ export default function SellScreen() {
     sells && flow.state.cart.length > 0 && phase.kind !== "done" && paying,
   );
 
+  const stockStale = isStockStale(stockFetchedAt);
+
+  function stockOpts(productId: string) {
+    return {
+      stock: stockByProduct[productId] ?? null,
+      stale: stockStale,
+    };
+  }
+
   function add(product: ProductOut) {
     if (!sells) {
       flow.setError("En modo Colaborativo el dueño supervisa y no vende.");
       return;
     }
     if (!product.is_available) return;
+    const opts = stockOpts(product.id);
+    const before = flow.state.cart.find((line) => line.product.id === product.id)?.quantity ?? 0;
+    if (!opts.stale && opts.stock != null && before >= opts.stock) {
+      setNotice(
+        opts.stock <= 0 ? "Sin inventario" : `Solo quedan ${opts.stock} de ${product.name}`,
+      );
+      return;
+    }
     setNotice("");
-    flow.addItem(product);
+    flow.addItem(product, opts);
     void hapticLight();
+  }
+
+  function bumpWithStock(productId: string, delta: number) {
+    const opts = stockOpts(productId);
+    const before = flow.state.cart.find((line) => line.product.id === productId)?.quantity ?? 0;
+    if (delta > 0 && !opts.stale && opts.stock != null && before >= opts.stock) {
+      const name = products.find((item) => item.id === productId)?.name ?? "este producto";
+      setNotice(`Solo quedan ${opts.stock} de ${name}`);
+      return;
+    }
+    flow.bump(productId, delta, opts);
   }
 
   function openCheckout() {
@@ -260,7 +308,15 @@ export default function SellScreen() {
           // fall through
         }
       }
-      flow.setError(err instanceof ApiError ? err.message : "No se pudo cobrar.");
+      if (err instanceof ApiError && err.status === 409) {
+        if (typeof __DEV__ !== "undefined" && __DEV__) {
+          console.warn("[mesa] createSale 409", err.code, err.message);
+        }
+        flow.setError("No se pudo cobrar. Revisa el inventario de los productos del carrito.");
+        void loadStock(stallId);
+      } else {
+        flow.setError(err instanceof ApiError ? err.message : "No se pudo cobrar.");
+      }
       void hapticError();
     }
   }
@@ -304,24 +360,29 @@ export default function SellScreen() {
       }
     } catch (err) {
       if (typeof __DEV__ !== "undefined" && __DEV__ && err instanceof ApiError) {
-        // Captura de detalle crudo para mapear códigos reales en errorCopy (F22).
+        // Captura de detalle crudo para mapear códigos reales en errorCopy (F21/F22).
         console.warn("[mesa] chargeCodi error", err.status, err.code, err.message);
       }
-      const peyish =
-        err instanceof ApiError &&
-        (err.code === "PEY_NOT_CONFIGURED" ||
-          err.code === "PEY_NOT_READY" ||
-          err.code === "CODI_NOT_READY" ||
-          err.code === "CODI_NOT_CONFIGURED" ||
-          err.code === "CLABE_REQUIRED" ||
-          err.code === "WEBHOOK_SECRET_REQUIRED");
-      flow.setError(
-        peyish
-          ? "CoDi no está listo. Pide al dueño terminar la conexión con Pey en Cuenta."
-          : err instanceof ApiError
-            ? err.message
-            : "No se pudo crear el cobro CoDi.",
-      );
+      if (err instanceof ApiError && err.status === 409) {
+        flow.setError("No se pudo cobrar. Revisa el inventario de los productos del carrito.");
+        void loadStock(stallId);
+      } else {
+        const peyish =
+          err instanceof ApiError &&
+          (err.code === "PEY_NOT_CONFIGURED" ||
+            err.code === "PEY_NOT_READY" ||
+            err.code === "CODI_NOT_READY" ||
+            err.code === "CODI_NOT_CONFIGURED" ||
+            err.code === "CLABE_REQUIRED" ||
+            err.code === "WEBHOOK_SECRET_REQUIRED");
+        flow.setError(
+          peyish
+            ? "CoDi no está listo. Pide al dueño terminar la conexión con Pey en Cuenta."
+            : err instanceof ApiError
+              ? err.message
+              : "No se pudo crear el cobro CoDi.",
+        );
+      }
       void hapticError();
     }
   }
@@ -334,13 +395,19 @@ export default function SellScreen() {
   function setProductQty(next: number) {
     if (!qtyProduct) return;
     const current = quantities[qtyProduct.id] ?? 0;
-    const delta = next - current;
+    const opts = stockOpts(qtyProduct.id);
+    const capped =
+      !opts.stale && opts.stock != null ? Math.min(next, opts.stock) : next;
+    if (capped < next && opts.stock != null) {
+      setNotice(`Solo quedan ${opts.stock} de ${qtyProduct.name}`);
+    }
+    const delta = capped - current;
     if (delta === 0) return;
     if (current === 0 && delta > 0) {
-      for (let i = 0; i < delta; i += 1) flow.addItem(qtyProduct);
+      for (let i = 0; i < delta; i += 1) flow.addItem(qtyProduct, opts);
       return;
     }
-    flow.bump(qtyProduct.id, delta);
+    flow.bump(qtyProduct.id, delta, opts);
   }
 
   if (collaborativoOwner) {
@@ -420,7 +487,18 @@ export default function SellScreen() {
                 key={stall.id}
                 accessibilityRole="button"
                 accessibilityLabel={stall.name}
-                onPress={() => setStallId(stall.id)}
+                onPress={() => {
+                  setStallId(stall.id);
+                  void (async () => {
+                    try {
+                      const sessions = await mesa.sessions(stall.id);
+                      setSession(sessions.find(isDayOpen) ?? null);
+                      await loadStock(stall.id);
+                    } catch {
+                      await loadStock(stall.id);
+                    }
+                  })();
+                }}
                 style={{
                   paddingHorizontal: 12,
                   paddingVertical: 8,
@@ -500,11 +578,17 @@ export default function SellScreen() {
 
         {loading ? <SkeletonGrid count={6} tileHeight={160} /> : null}
 
+        {!loading && stallId && stockStale ? (
+          <Banner text="Inventario sin actualizar" />
+        ) : null}
+
         {!loading && stallId && visible.length > 0 ? (
           <ProductGrid
             products={visible}
             tileWidth={tile}
             quantities={quantities}
+            stockByProduct={stockByProduct}
+            stockStale={stockStale}
             onAdd={add}
             onEditQuantity={setQtyProduct}
           />
@@ -541,7 +625,7 @@ export default function SellScreen() {
           total={flow.total}
           collapsed
           onOpenCheckout={openCheckout}
-          onBump={flow.bump}
+          onBump={bumpWithStock}
         />
       ) : null}
 
@@ -552,7 +636,7 @@ export default function SellScreen() {
           total={flow.total}
           collapsed={false}
           onOpenCheckout={openCheckout}
-          onBump={flow.bump}>
+          onBump={bumpWithStock}>
           {phase.kind === "codi" ? (
             <CodiSheet
               intent={phase.intent}

@@ -22,6 +22,8 @@ export const COPY: Record<string, string> = {
   FORBIDDEN: "No tienes permiso para esta acción.",
   NOT_FOUND: "No encontramos eso.",
   CONFLICT: "Eso ya existe o está en conflicto.",
+  STOCK_CONFLICT: "No se pudo cobrar. Revisa el inventario de los productos del carrito.",
+  INSUFFICIENT_INVENTORY: "No se pudo cobrar. Revisa el inventario de los productos del carrito.",
   RATE_LIMITED: "Demasiados intentos. Espera un momento.",
   VALIDATION: "Revisa los datos.",
   TIMEOUT: "La petición tardó demasiado. Intenta de nuevo.",
