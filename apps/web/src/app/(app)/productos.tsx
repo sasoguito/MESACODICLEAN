@@ -389,7 +389,7 @@ export default function ProductsScreen() {
 
             {products.length > 0 ? (
               <Text style={[typography.caption, { color: color.muted }]}>
-                Si ya no lo vendes, ponlo en Agotado: no aparece en Vender.
+                Agotado oculta el producto en Vender; puedes volver a activarlo.
               </Text>
             ) : null}
 
@@ -446,7 +446,7 @@ export default function ProductsScreen() {
                           ? `Disponible en Vender, ${product.name}`
                           : `Agotado, oculto en Vender, ${product.name}`
                       }
-                      accessibilityHint="Actívalo para mostrarlo en Vender. No borra el producto."
+                      accessibilityHint="Agotado oculta el producto en Vender; puedes volver a activarlo."
                       value={product.is_available}
                       disabled={togglingId === product.id}
                       onValueChange={(next) => void toggle(product, next)}
