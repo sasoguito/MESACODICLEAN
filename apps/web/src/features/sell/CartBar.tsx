@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { CartLine } from "./saleFlowReducer";
@@ -9,6 +9,8 @@ import { ActionButton } from "@/ui/ui";
 import { Money } from "@/ui/Money";
 import { color, fontFamily, radius, shadow, space, type as typography } from "@/ui/theme";
 
+const DESKTOP_MIN_WIDTH = 768;
+
 export function CartBar({
   cart,
   count,
@@ -16,6 +18,7 @@ export function CartBar({
   collapsed,
   onOpenCheckout,
   onBump,
+  onClearCart,
   children,
 }: {
   cart: CartLine[];
@@ -24,10 +27,16 @@ export function CartBar({
   collapsed: boolean;
   onOpenCheckout: () => void;
   onBump: (productId: string, delta: number) => void;
+  /** Vacía el carrito sin tocar cobro/idempotencia más allá del reset existente. */
+  onClearCart?: () => void;
   children?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
-  const padBottom = Math.max(insets.bottom, space[16]);
+  const { width } = useWindowDimensions();
+  const desktop = width >= DESKTOP_MIN_WIDTH;
+  const padBottom = Math.max(insets.bottom, desktop ? space[12] : space[16]);
+  const sheetPad = desktop ? space[12] : space[16];
+  const sheetGap = desktop ? space[4] : space[8];
 
   const reviewLabel = `Revisar cobro · ${count} ${pluralize(count, "producto", "productos")} · ${formatCents(total)}`;
 
@@ -80,10 +89,10 @@ export function CartBar({
         borderTopRightRadius: radius.sheet,
         borderTopWidth: 1,
         borderColor: color.line,
-        padding: space[16],
+        padding: sheetPad,
         paddingBottom: padBottom,
-        gap: space[8],
-        maxHeight: "88%",
+        gap: sheetGap,
+        maxHeight: desktop ? "96%" : "88%",
         ...shadow.sheet,
       }}>
       <View
@@ -95,74 +104,101 @@ export function CartBar({
           backgroundColor: color.line,
         }}
       />
-      {cart.map((line) => (
-        <View key={line.product.id} style={{ gap: space[4] }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: space[8] }}>
-            <Text style={[{ flex: 1 }, typography.label]}>{line.product.name}</Text>
+      <ScrollView
+        style={{ flexGrow: 0, flexShrink: 1 }}
+        contentContainerStyle={{ gap: sheetGap, paddingBottom: space[4] }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: space[8],
+          }}>
+          <Text style={[typography.caption, { color: color.muted, fontFamily: fontFamily.semibold }]}>
+            Productos
+          </Text>
+          {onClearCart && cart.length > 0 ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Quitar ${line.product.name}`}
-              onPress={() => onBump(line.product.id, -1)}
-              style={{
-                minWidth: 44,
-                minHeight: 44,
-                width: 44,
-                height: 44,
-                borderRadius: radius.pill,
-                backgroundColor: color.surface,
-                alignItems: "center",
-                justifyContent: "center",
-              }}>
-              <Text style={{ fontFamily: fontFamily.bold, fontSize: 18, color: color.ink }}>−</Text>
+              accessibilityLabel="Vaciar carrito"
+              onPress={onClearCart}
+              hitSlop={8}
+              style={{ minHeight: 44, justifyContent: "center" }}>
+              <Text style={[typography.caption, { color: color.muted }]}>Vaciar carrito</Text>
             </Pressable>
-            <Text
-              style={{
-                fontFamily: fontFamily.semibold,
-                minWidth: 24,
-                textAlign: "center",
-                color: color.ink,
-              }}>
-              {line.quantity}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Sumar ${line.product.name}`}
-              onPress={() => onBump(line.product.id, 1)}
-              style={{
-                minWidth: 44,
-                minHeight: 44,
-                width: 44,
-                height: 44,
-                borderRadius: radius.pill,
-                backgroundColor: color.surface,
-                alignItems: "center",
-                justifyContent: "center",
-              }}>
-              <Text style={{ fontFamily: fontFamily.bold, fontSize: 18, color: color.ink }}>+</Text>
-            </Pressable>
-          </View>
-          <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: space[8] }}>
-            {[5, 10].map((delta) => (
+          ) : null}
+        </View>
+        {cart.map((line) => (
+          <View key={line.product.id} style={{ gap: space[4] }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space[8] }}>
+              <Text style={[{ flex: 1 }, typography.label]}>{line.product.name}</Text>
               <Pressable
-                key={delta}
                 accessibilityRole="button"
-                accessibilityLabel={`Sumar ${delta} ${line.product.name}`}
-                onPress={() => onBump(line.product.id, delta)}
+                accessibilityLabel={`Quitar ${line.product.name}`}
+                onPress={() => onBump(line.product.id, -1)}
                 style={{
+                  minWidth: 44,
                   minHeight: 44,
-                  paddingHorizontal: space[12],
-                  borderRadius: radius.control,
+                  width: 44,
+                  height: 44,
+                  borderRadius: radius.pill,
                   backgroundColor: color.surface,
                   alignItems: "center",
                   justifyContent: "center",
                 }}>
-                <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>+{delta}</Text>
+                <Text style={{ fontFamily: fontFamily.bold, fontSize: 18, color: color.ink }}>−</Text>
               </Pressable>
-            ))}
+              <Text
+                style={{
+                  fontFamily: fontFamily.semibold,
+                  minWidth: 24,
+                  textAlign: "center",
+                  color: color.ink,
+                }}>
+                {line.quantity}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Sumar ${line.product.name}`}
+                onPress={() => onBump(line.product.id, 1)}
+                style={{
+                  minWidth: 44,
+                  minHeight: 44,
+                  width: 44,
+                  height: 44,
+                  borderRadius: radius.pill,
+                  backgroundColor: color.surface,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}>
+                <Text style={{ fontFamily: fontFamily.bold, fontSize: 18, color: color.ink }}>+</Text>
+              </Pressable>
+            </View>
+            <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: space[8] }}>
+              {[5, 10].map((delta) => (
+                <Pressable
+                  key={delta}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Sumar ${delta} ${line.product.name}`}
+                  onPress={() => onBump(line.product.id, delta)}
+                  style={{
+                    minHeight: 44,
+                    paddingHorizontal: space[12],
+                    borderRadius: radius.control,
+                    backgroundColor: color.surface,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}>
+                  <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>+{delta}</Text>
+                </Pressable>
+              ))}
+            </View>
           </View>
-        </View>
-      ))}
-      {children}
+        ))}
+        {children}
+      </ScrollView>
     </View>
   );
 }

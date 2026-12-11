@@ -692,7 +692,11 @@ export default function SellScreen() {
           total={flow.total}
           collapsed={false}
           onOpenCheckout={openCheckout}
-          onBump={bumpWithStock}>
+          onBump={bumpWithStock}
+          onClearCart={() => {
+            flow.reset();
+            setCheckoutOpen(false);
+          }}>
           {phase.kind === "codi" ? (
             <CodiSheet
               intent={phase.intent}
