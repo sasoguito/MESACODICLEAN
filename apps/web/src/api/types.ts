@@ -191,6 +191,9 @@ export type PaymentIntentOut = {
   expires_at?: string | null;
   sale_status?: string | null;
   paid_at?: string | null;
+  /** Banxico SPEI tracking key when Pey confirms the payment. */
+  tracking_key?: string | null;
+  provider_transaction_id?: string | null;
 };
 
 export type CodiIntentResponse = {

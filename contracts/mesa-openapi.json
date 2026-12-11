@@ -6610,6 +6610,18 @@
             ],
             "title": "Provider Transaction Id"
           },
+          "tracking_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Key",
+            "default": null
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",

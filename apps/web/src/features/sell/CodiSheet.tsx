@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Image, Platform, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
@@ -12,6 +12,7 @@ import {
   normalizeCodiStatus,
 } from "@/features/sell/codiStatus";
 import { paySheetKeyAction, shouldIgnorePaySheetKey } from "@/features/sell/paySheetKeys";
+import { qrStringToDataUrl } from "@/logic/qrDataUrl";
 import { Sheet } from "@/ui/Sheet";
 import { ActionButton, Banner, font } from "@/ui/ui";
 import { color, space, type as typography } from "@/ui/theme";
@@ -37,6 +38,7 @@ export function CodiSheet({
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState("");
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const failCount = useRef(0);
   const inFlight = useRef(false);
   const intentRef = useRef(intent);
@@ -52,11 +54,24 @@ export function CodiSheet({
     onPaidRef.current = onPaid;
   }, [onIntentUpdated, onPaid]);
 
-  const qr = useMemo(() => {
-    const raw = intent.qr_image_base64;
-    if (!raw) return null;
-    return raw.startsWith("data:") ? raw : `data:image/png;base64,${raw}`;
-  }, [intent.qr_image_base64]);
+  // Prefer rendering from qr_string (Pey OpenAPI); fall back to provider image.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      let next: string | null = null;
+      if (intent.qr_string) {
+        next = await qrStringToDataUrl(intent.qr_string);
+      }
+      if (!next && intent.qr_image_base64) {
+        const raw = intent.qr_image_base64;
+        next = raw.startsWith("data:") ? raw : `data:image/png;base64,${raw}`;
+      }
+      if (!cancelled) setQrDataUrl(next);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [intent.id, intent.qr_string, intent.qr_image_base64]);
 
   const expired = isIntentExpired(intent, now);
   const paid = isIntentPaid(intent);
@@ -163,9 +178,9 @@ export function CodiSheet({
 
   return (
     <View style={{ alignItems: "center", gap: space[8] }}>
-      {qr ? (
+      {qrDataUrl ? (
         <Image
-          source={{ uri: qr }}
+          source={{ uri: qrDataUrl }}
           style={{ width: 240, height: 240, borderRadius: 12 }}
           accessibilityLabel="Código QR CoDi"
         />
