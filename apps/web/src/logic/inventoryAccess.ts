@@ -8,6 +8,12 @@ export type InventoryAccessProfile = {
   } | null;
 };
 
+const SEGMENT_LABELS: Record<InventorySegment, string> = {
+  entrada: "Entrada",
+  merma: "Merma",
+  gasto: "Gasto",
+};
+
 /** Segmentos de Inventario que el perfil puede usar (dueño: los tres). */
 export function allowedSegments(profile: InventoryAccessProfile | null | undefined): InventorySegment[] {
   if (!profile) return [];
@@ -22,4 +28,20 @@ export function allowedSegments(profile: InventoryAccessProfile | null | undefin
     segments.push("merma", "gasto");
   }
   return segments;
+}
+
+/** Opciones de UI para `<Segments>` a partir de los segmentos permitidos. */
+export function segmentOptions(
+  allowed: InventorySegment[],
+): { id: InventorySegment; label: string }[] {
+  return allowed.map((id) => ({ id, label: SEGMENT_LABELS[id] }));
+}
+
+/** Mantiene el segmento actual si sigue permitido; si no, el primero permitido. */
+export function resolveInventorySegment(
+  current: InventorySegment,
+  allowed: InventorySegment[],
+): InventorySegment {
+  if (allowed.includes(current)) return current;
+  return allowed[0] ?? current;
 }

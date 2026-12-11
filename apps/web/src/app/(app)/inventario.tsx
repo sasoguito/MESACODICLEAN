@@ -1,11 +1,16 @@
 import { useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import { BOX_SIZES, WASTE_REASONS, type ProductOut, type StallOut, type StockLevelOut } from "@/api/types";
 import { useSession } from "@/auth/session";
-import { allowedSegments, type InventorySegment } from "@/logic/inventoryAccess";
+import {
+  allowedSegments,
+  resolveInventorySegment,
+  segmentOptions,
+  type InventorySegment,
+} from "@/logic/inventoryAccess";
 import { formatCents, pesosToCents } from "@/logic/money";
 import { rules } from "@/logic/rules";
 import { EmptyState } from "@/ui/EmptyState";
@@ -15,9 +20,14 @@ import { ActionButton, Banner, Field, Screen, Segments, Title, font } from "@/ui
 export default function InventoryScreen() {
   const { profile } = useSession();
   const allowed = allowedSegments(profile);
+  const segmentOpts = segmentOptions(allowed);
   const canMerchandise = allowed.includes("entrada");
   const canWaste = allowed.includes("merma") || allowed.includes("gasto");
   const [segment, setSegment] = useState<InventorySegment>(() => allowed[0] ?? "entrada");
+
+  useEffect(() => {
+    setSegment((current) => resolveInventorySegment(current, allowed));
+  }, [allowed]);
   const [products, setProducts] = useState<ProductOut[]>([]);
   const [stalls, setStalls] = useState<StallOut[]>([]);
   const [stock, setStock] = useState<StockLevelOut[]>([]);
@@ -149,15 +159,9 @@ export default function InventoryScreen() {
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}>
         <Title>Inventario</Title>
-        <Segments
-          value={segment}
-          onChange={setSegment}
-          options={[
-            { id: "entrada", label: "Entrada" },
-            { id: "merma", label: "Merma" },
-            { id: "gasto", label: "Gasto" },
-          ]}
-        />
+        {segmentOpts.length > 1 ? (
+          <Segments value={segment} onChange={setSegment} options={segmentOpts} />
+        ) : null}
         {error ? <Banner tone="error" text={error} /> : null}
         {notice ? <Toast message={notice} onDismiss={() => setNotice("")} /> : null}
         <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
