@@ -5,16 +5,19 @@ import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native"
 import { ApiError, mesa } from "@/api/client";
 import { BOX_SIZES, WASTE_REASONS, type ProductOut, type StallOut, type StockLevelOut } from "@/api/types";
 import { useSession } from "@/auth/session";
+import { allowedSegments, type InventorySegment } from "@/logic/inventoryAccess";
 import { formatCents, pesosToCents } from "@/logic/money";
 import { rules } from "@/logic/rules";
+import { EmptyState } from "@/ui/EmptyState";
 import { Toast } from "@/ui/Toast";
 import { ActionButton, Banner, Field, Screen, Segments, Title, font } from "@/ui/ui";
 
-type Segment = "entrada" | "merma" | "gasto";
-
 export default function InventoryScreen() {
   const { profile } = useSession();
-  const [segment, setSegment] = useState<Segment>("entrada");
+  const allowed = allowedSegments(profile);
+  const canMerchandise = allowed.includes("entrada");
+  const canWaste = allowed.includes("merma") || allowed.includes("gasto");
+  const [segment, setSegment] = useState<InventorySegment>(() => allowed[0] ?? "entrada");
   const [products, setProducts] = useState<ProductOut[]>([]);
   const [stalls, setStalls] = useState<StallOut[]>([]);
   const [stock, setStock] = useState<StockLevelOut[]>([]);
@@ -30,9 +33,6 @@ export default function InventoryScreen() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [refreshing, setRefreshing] = useState(false);
-
-  const canMerchandise = profile?.user.role === "owner" || profile?.employee?.can_log_merchandise;
-  const canWaste = profile?.user.role === "owner" || profile?.employee?.can_log_waste_expense;
 
   const fetchLists = useCallback(async () => {
     const [productList, stallList, stockList] = await Promise.all([
@@ -140,6 +140,8 @@ export default function InventoryScreen() {
     }
   }
 
+  const readOnly = allowed.length === 0;
+
   return (
     <Screen>
       <ScrollView
@@ -190,7 +192,10 @@ export default function InventoryScreen() {
             </Text>
           </Pressable>
         ))}
-        {segment === "entrada" ? (
+        {readOnly ? (
+          <EmptyState title="Tu cuenta no tiene permisos de inventario. Pídele al dueño que te los active." />
+        ) : null}
+        {!readOnly && segment === "entrada" ? (
           <View style={{ gap: 10 }}>
             <View style={{ flexDirection: "row", gap: 8 }}>
               {(["caja", "unidad"] as const).map((item) => (
@@ -240,7 +245,7 @@ export default function InventoryScreen() {
             <ActionButton label="Registrar entrada" onPress={enterStock} />
           </View>
         ) : null}
-        {segment === "merma" ? (
+        {!readOnly && segment === "merma" ? (
           <View style={{ gap: 10 }}>
             <Field label="Cantidad" keyboardType="number-pad" value={units} onChangeText={setUnits} />
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -264,7 +269,7 @@ export default function InventoryScreen() {
             <ActionButton label="Registrar merma" onPress={logWaste} />
           </View>
         ) : null}
-        {segment === "gasto" ? (
+        {!readOnly && segment === "gasto" ? (
           <View style={{ gap: 10 }}>
             <Field label="Concepto" value={concept} onChangeText={setConcept} placeholder="Bolsa" />
             <Field label="Monto" keyboardType="decimal-pad" value={expenseAmount} onChangeText={setExpenseAmount} />
