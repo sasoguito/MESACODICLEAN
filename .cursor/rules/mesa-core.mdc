@@ -6,7 +6,7 @@ alwaysApply: true
 
 - Este repo es SOLO la UI (`apps/web`, Expo Router). No modifiques el backend ni inventes rutas: contrasta con `contracts/mesa-openapi.json`.
 - API productiva: `https://mesa-api-z7ww.onrender.com` (variable `EXPO_PUBLIC_API_URL`).
-- Un solo agente y una sola rama activa por tarea. Un commit por tarea del plan (`docs/CURSOR_PLAN.md`).
+- Un solo agente y una sola rama activa por tarea. Un commit por tarea del plan (`docs/CURSOR_PLAN*.md`). Git/testing/Vender: ver `mesa.mdc`.
 - Roles y pestañas fijas (no cambiar nombres ni orden):
   - Dueño Solo: Inicio, Vender, Productos, Ventas, Cuenta
   - Dueño Colaborativo: Supervisar, Productos, Ventas, Empleados, Cuenta (sin Vender)
@@ -16,5 +16,6 @@ alwaysApply: true
 - WhatsApp: solo wa.me + buzón in-app. No pidas tokens de Meta al usuario.
 - Cada POST relevante se confirma con un GET (patrón `postThenGet`).
 - Nunca muestres a la persona códigos técnicos (403, ERROR_*, invite_url, "Opción A"). Texto en español claro, tuteo, frases cortas.
-- Antes de dar una tarea por terminada corre `/verify` (tsc + lint + selftest + pytest).
+- Antes de dar una tarea por terminada corre `/verify` (typecheck + lint + `npm test` + pytest de contrato).
+- Función pura nueva en `src/logic/` → `*.test.ts` + entrada en el script `test` de `apps/web/package.json`.
 - No agregues dependencias sin decirlo en el commit. No subas `.env`, `.db`, cachés ni claves.
