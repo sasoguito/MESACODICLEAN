@@ -5,6 +5,8 @@ import { Linking, ScrollView, Text } from "react-native";
 import { ApiError, mesa } from "@/api/client";
 import type { AttendanceOut } from "@/api/types";
 import { useSession } from "@/auth/session";
+import { formatDayLabel } from "@/logic/dayLabel";
+import { mxYmd } from "@/logic/salesPeriod";
 import { rules } from "@/logic/rules";
 import { Toast } from "@/ui/Toast";
 import { ActionButton, Banner, Card, Muted, Screen, Title, font } from "@/ui/ui";
@@ -40,7 +42,8 @@ export default function MyShiftScreen() {
   async function checkIn() {
     setError("");
     try {
-      const row = await mesa.checkIn();
+      // Siempre el día local México; evita el desfase UTC del servidor (F23 / B10).
+      const row = await mesa.checkIn(mxYmd());
       setNotice(`Llegada registrada (${row.status}).`);
       const response = await mesa.attendance();
       setItems(
@@ -56,7 +59,7 @@ export default function MyShiftScreen() {
   async function respond(response: "yes" | "no" | "late") {
     setError("");
     try {
-      const result = await mesa.respondAttendance(response);
+      const result = await mesa.respondAttendance(response, mxYmd());
       if ("coverage_url" in result && result.coverage_url) {
         setCoverageUrl(result.coverage_url);
         setNotice("Aviso listo para compartir por WhatsApp.");
@@ -96,7 +99,9 @@ export default function MyShiftScreen() {
         ) : null}
         {items.slice(0, 8).map((item) => (
           <Card key={item.id}>
-            <Text style={{ fontFamily: font.semibold, color: rules.ink }}>{item.work_date}</Text>
+            <Text style={{ fontFamily: font.semibold, color: rules.ink }}>
+              {formatDayLabel(item.work_date)}
+            </Text>
             <Muted>{`${item.status}${item.checked_in_at ? ` · llegada ${item.checked_in_at}` : ""}`}</Muted>
           </Card>
         ))}

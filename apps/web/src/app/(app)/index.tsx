@@ -8,11 +8,12 @@ import type { CashCutOut, PeyOnboardingStatus, ReportSummaryOut, SaleOut, StallO
 import { useSession } from "@/auth/session";
 import { WeeklyCutsPanel } from "@/features/sales/WeeklyCutsPanel";
 import { blockState } from "@/logic/blockState";
+import { reportBoundsMatchMx } from "@/logic/dayLabel";
 import { guideSteps } from "@/logic/guide";
 import { hapticError } from "@/logic/haptics";
 import { formatCents } from "@/logic/money";
 import { bestDay, byRecentDays } from "@/logic/salesAnalytics";
-import { lastDaysBounds } from "@/logic/salesPeriod";
+import { dayBoundsIso, lastDaysBounds, mxYmd } from "@/logic/salesPeriod";
 import { homeTitle } from "@/logic/tabs";
 import { BarChart } from "@/ui/BarChart";
 import { EmptyState } from "@/ui/EmptyState";
@@ -53,6 +54,8 @@ export default function HomeScreen() {
   const [cutsReady, setCutsReady] = useState(false);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  /** Cuando el reporte del servidor no coincide con el día México, ocultamos utilidad. */
+  const [utilityDeferred, setUtilityDeferred] = useState(false);
 
   const timezone = profile?.business.timezone || "America/Mexico_City";
   const weekChart = useMemo(() => byRecentDays(weekSales, timezone, 7), [weekSales, timezone]);
@@ -61,6 +64,7 @@ export default function HomeScreen() {
   const fetchHome = useCallback(async () => {
     const weekRange = lastDaysBounds(7);
     const monthRange = lastDaysBounds(28);
+    const todayBounds = dayBoundsIso(mxYmd());
     setChartsLoading(true);
     setHomeLoading(true);
     setReportError("");
@@ -79,7 +83,7 @@ export default function HomeScreen() {
       (err: unknown) => ({ ok: false as const, err }),
     );
 
-    const [peyStatus, stallList, weekList, monthList] = await Promise.all([
+    const [peyStatus, stallList, weekList, monthList, todaySales] = await Promise.all([
       mesa.onboarding().catch(() => null),
       mesa.stalls().catch(() => [] as StallOut[]),
       mesa
@@ -93,6 +97,9 @@ export default function HomeScreen() {
       mesa
         .sales(undefined, { dateFrom: monthRange.fromIso, dateTo: monthRange.toIso, limit: 500 })
         .catch(() => [] as SaleOut[]),
+      mesa
+        .sales(undefined, { dateFrom: todayBounds.fromIso, dateTo: todayBounds.toIso, limit: 500 })
+        .catch(() => [] as SaleOut[]),
     ]);
 
     if (productsResult.ok) {
@@ -104,12 +111,48 @@ export default function HomeScreen() {
     }
 
     if (reportResult.ok) {
-      setReport(reportResult.summary);
+      const summary = reportResult.summary;
+      if (reportBoundsMatchMx(summary)) {
+        setReport(summary);
+        setUtilityDeferred(false);
+      } else {
+        // El servidor aún usa UTC (B10 pendiente): rearmar ventas/efectivo/CoDi desde /sales MX.
+        let cash = 0;
+        let codi = 0;
+        let total = 0;
+        let porConciliarCount = 0;
+        for (const sale of todaySales) {
+          total += sale.total_cents;
+          const method = (sale.payment_method ?? "").toLowerCase();
+          if (method.includes("codi")) codi += sale.total_cents;
+          else cash += sale.total_cents;
+          const status = sale.status.trim().toLowerCase();
+          if (status.includes("conciliar") || status === "pending" || status === "pending_codi") {
+            porConciliarCount += 1;
+          }
+        }
+        setReport({
+          ...summary,
+          sales: {
+            ...summary.sales,
+            total_cents: total,
+            sales_count: todaySales.length,
+            cash_cents: cash,
+            codi_cents: codi,
+            por_conciliar_count: porConciliarCount,
+          },
+          start: todayBounds.fromIso,
+          end: todayBounds.toIso,
+          timezone: "America/Mexico_City",
+        });
+        setUtilityDeferred(true);
+      }
       setReportReady(true);
       setReportError("");
     } else {
       setReport(null);
       setReportReady(true);
+      setUtilityDeferred(false);
       setReportError(
         reportResult.err instanceof ApiError
           ? reportResult.err.message
@@ -302,9 +345,18 @@ export default function HomeScreen() {
                 </View>
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={typography.caption}>Utilidad</Text>
-                  <Money cents={report.utility_cents} size="label" />
+                  {utilityDeferred ? (
+                    <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>—</Text>
+                  ) : (
+                    <Money cents={report.utility_cents} size="label" />
+                  )}
                 </View>
               </View>
+              {utilityDeferred ? (
+                <Text style={[typography.caption, { color: color.muted, marginTop: space[8] }]}>
+                  Se actualiza al cambiar el día del servidor
+                </Text>
+              ) : null}
             </>
           ) : null}
         </Card>

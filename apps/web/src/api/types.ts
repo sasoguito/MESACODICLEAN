@@ -207,6 +207,10 @@ export type ReportSummaryOut = {
   expenses: { total_cents: number; count: number };
   waste: { units: number; total_cents: number };
   utility_cents: number;
+  /** Límites del periodo (contrato); F23 compara contra America/Mexico_City. */
+  start?: string | null;
+  end?: string | null;
+  timezone?: string | null;
   top_products?: { product_id?: string; name?: string; product_name?: string; units?: number; total_cents?: number }[];
 };
 
