@@ -1,6 +1,10 @@
-import { useState } from "react";
+import { router, type Href } from "expo-router";
+import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
+import { ApiError, mesa } from "@/api/client";
+import { useSession } from "@/auth/session";
+import { codiReadiness, type CodiReadiness } from "@/logic/codiReadiness";
 import { formatCents, pesosToCents } from "@/logic/money";
 import { rules } from "@/logic/rules";
 import { ActionButton, Field, Segments } from "@/ui/ui";
@@ -8,6 +12,16 @@ import { Money } from "@/ui/Money";
 import { color, fontFamily, radius, size, space, type as typography } from "@/ui/theme";
 
 type PayMethod = "efectivo" | "codi";
+
+type CacheEntry = { at: number; readiness: CodiReadiness; unknown: boolean };
+let readinessCache: CacheEntry | null = null;
+const CACHE_MS = 60_000;
+
+function readCache(now: number): CacheEntry | null {
+  if (!readinessCache) return null;
+  if (now - readinessCache.at >= CACHE_MS) return null;
+  return readinessCache;
+}
 
 export function PaySheet({
   total,
@@ -22,10 +36,63 @@ export function PaySheet({
   onChargeCash: () => void | Promise<void>;
   onChargeCodi: () => void | Promise<void>;
 }) {
+  const { profile } = useSession();
+  const isOwner = profile?.user.role === "owner";
   const [method, setMethod] = useState<PayMethod>("efectivo");
+  const [readiness, setReadiness] = useState<CodiReadiness | null>(null);
+  const [codiUnknown, setCodiUnknown] = useState(false);
+  const [checking, setChecking] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    const apply = (entry: CacheEntry) => {
+      if (!alive) return;
+      setReadiness(entry.readiness);
+      setCodiUnknown(entry.unknown);
+      setChecking(false);
+    };
+
+    const cached = readCache(Date.now());
+    if (cached) {
+      const id = requestAnimationFrame(() => apply(cached));
+      return () => {
+        alive = false;
+        cancelAnimationFrame(id);
+      };
+    }
+
+    void mesa
+      .onboarding()
+      .then((status) => {
+        const next = codiReadiness(status);
+        const entry: CacheEntry = { at: Date.now(), readiness: next, unknown: false };
+        readinessCache = entry;
+        apply(entry);
+      })
+      .catch((err: unknown) => {
+        // 403 (empleado sin acceso) o red: no bloquear CoDi.
+        const allow =
+          !(err instanceof ApiError) ||
+          err.status === 403 ||
+          err.status === 0 ||
+          err.code === "RED" ||
+          err.code === "TIMEOUT";
+        const entry: CacheEntry = allow
+          ? { at: Date.now(), readiness: { ready: true, missing: [] }, unknown: true }
+          : { at: Date.now(), readiness: codiReadiness(null), unknown: false };
+        readinessCache = entry;
+        apply(entry);
+      });
+
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const receivedCents = pesosToCents(received);
   const change = receivedCents !== null && receivedCents >= total ? receivedCents - total : null;
   const exactPesos = (total / 100).toFixed(total % 100 === 0 ? 0 : 2);
+  const codiBlocked = Boolean(readiness && !readiness.ready && !codiUnknown);
 
   return (
     <View style={{ gap: space[12] }}>
@@ -87,7 +154,32 @@ export function PaySheet({
           <ActionButton label={`Cobrar ${formatCents(total)}`} onPress={onChargeCash} />
         </>
       ) : (
-        <ActionButton tone="codi" label="Cobrar con CoDi" onPress={onChargeCodi} />
+        <View style={{ gap: space[12] }}>
+          {checking ? (
+            <Text style={[typography.caption, { color: color.muted }]}>Revisando CoDi…</Text>
+          ) : null}
+          {codiBlocked ? (
+            <>
+              <Text style={typography.body}>
+                CoDi no está listo: {readiness?.missing.join(" · ")}.
+              </Text>
+              {isOwner ? (
+                <ActionButton
+                  tone="outline"
+                  label="Conectar Pey"
+                  onPress={() => router.push("/pey" as Href)}
+                />
+              ) : (
+                <Text style={[typography.caption, { color: color.muted }]}>
+                  El dueño aún no conectó CoDi.
+                </Text>
+              )}
+              <ActionButton tone="codi" label="Cobrar con CoDi" disabled onPress={() => undefined} />
+            </>
+          ) : (
+            <ActionButton tone="codi" label="Cobrar con CoDi" disabled={checking} onPress={onChargeCodi} />
+          )}
+        </View>
       )}
     </View>
   );
