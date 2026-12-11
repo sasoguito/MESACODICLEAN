@@ -1,0 +1,51 @@
+---
+description: Reglas de oro MESA — Vender, testing, git, MCPs y flujos. Siempre activas.
+alwaysApply: true
+---
+
+# MESA — reglas de trabajo
+
+Complementa `mesa-core`, `mesa-money-offline`, `mesa-contract-first` y `mesa-ui`. Ante duda, gana esta regla sobre hábitos genéricos del agente.
+
+## Regla de Oro de Vender
+
+Prohibido modificar **sin** correr las 4 pruebas críticas:
+
+1. Clave de idempotencia del carrito (`idempotency_key` / `newKey` / regeneración del borrador).
+2. Reductor o cola offline (`saleFlowReducer`, `offlineQueue`, sync de `/sales/sync`).
+3. Cálculo de cambio (efectivo recibido vs total en centavos).
+
+Las **4 pruebas críticas** (manuales o Maestro en `.maestro/`):
+
+1. Venta **$315** con pago **$500** → cambio **$185**.
+2. Bloqueo por stock (no vender más de lo disponible cuando el inventario está fresco).
+3. QR CoDi que **no reaparece** al cerrar / cancelar el cobro.
+4. Roles (dueño Colaborativo sin Vender; empleado cae en Vender).
+
+Si el cambio toca Vender o el cobro, ejecuta esas cuatro **antes de mezclar**. Detalle de dinero/offline: `mesa-money-offline.mdc`.
+
+## Regla de Testing
+
+- Toda función pura nueva en `apps/web/src/logic/*.ts` lleva su `*.test.ts` al lado.
+- Cada test nuevo se **registra** en el script `test` de `apps/web/package.json` (`node --test …`).
+- No cierres la tarea si el archivo no está en ese script.
+
+## Regla de Git
+
+- Una rama por tarea desde **`main` actualizado** (`git fetch && git checkout main && git pull`).
+- Prefijo de rama: `cursor/<nombre>-d720` (minúsculas).
+- Antes del PR: `cd apps/web && npm run typecheck && npm run lint && npm test` (también `/verify` cuando aplique).
+- Merge commit limpio hacia `main` (sin squash que oculte el historial de la tarea si el repo usa merge commits).
+- Tras merges ajenos en la cola: restackea la rama abierta sobre `main` y resuelve `package.json` (script `test`) juntando ambos lados.
+
+## MCPs recomendados
+
+- **GitHub**: revisar contratos/OpenAPI en PRs, abrir/actualizar PRs, verificar merges entre frontend (`MESACODICLEAN`) y backend (`MESA` / mesa-api).
+- **Browser / Playwright (o DevTools)**: confirmar que `GET /auth/me` (o login/perfil) trae `business.codi_ready`; comprobar que las `Sheet` en web **mantienen el foco** al escribir rápido.
+- **Context7 / Docs**: Expo Router, React Native Web y FastAPI — no inventar APIs de memoria.
+
+## Skills / flujos internos
+
+- **Plan Mode (`/plan`)**: al inicio de cada prompt no trivial, lista archivos afectados y el plan corto **antes** de editar.
+- **Contract Sync (`/sync-contract`)**: cuando el backend cambie un endpoint (Etapa 1 / `docs/BACKEND_SPEC_V2.md`), regenera `contracts/mesa-openapi.json` desde el `/openapi.json` productivo, alinea `src/api/types.ts` + `src/api/client.ts`, y no inventes rutas ausentes del contrato.
+- **Verify (`/verify`)**: typecheck → lint → `npm test` → pytest de contrato UI → `git status` limpio de secretos.

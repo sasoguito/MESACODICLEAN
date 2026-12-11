@@ -5,6 +5,7 @@ alwaysApply: false
 ---
 # Dinero, idempotencia y offline
 
+- **Regla de Oro de Vender** (ver `mesa.mdc`): no toques idempotencia, cola offline ni cálculo de cambio sin las 4 pruebas críticas ($315/$500→$185, stock, QR, roles).
 - Dinero SIEMPRE en centavos enteros (`*_cents`). Convierte solo en el borde con `pesosToCents` / `formatCents`. Nunca `parseFloat` para dinero.
 - `idempotency_key` (8–64 chars): se crea UNA vez por borrador de carrito y se reutiliza en reintentos. Se regenera cuando el carrito cambia, al terminar la venta o al cancelar. Nunca llames `newKey()` dentro de un handler de cobro.
 - Un POST que falla por red NO se reintenta con otra clave.
