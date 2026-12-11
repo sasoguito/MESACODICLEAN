@@ -1,9 +1,24 @@
 __pycache__/
-.pytest_cache/
+*.py[cod]
 *.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+.eggs/
+.venv/
+venv/
 
-.env*
+.env
+.env.*
+!.env.example
+
 *.db
+*.sqlite
+*.sqlite3
+
 node_modules/
 .expo/
 dist/

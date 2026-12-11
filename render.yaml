@@ -1,0 +1,123 @@
+# Blueprint del Proyecto MESA en Render (PRO / Starter).
+# mesa-api (web Starter) en https://mesa-api-z7ww.onrender.com,
+# mesa-web (Expo static, complemento), mesa-db (Postgres),
+# mesa-attendance (cron 02:00 UTC = 20:00 America/Mexico_City).
+# La web que usan los usuarios se publica en Vercel (mesacodiclean-web).
+# CORS_ORIGINS de mesa-api debe incluir ese origen HTTPS.
+
+services:
+  - type: web
+    name: mesa-api
+    runtime: python
+    plan: starter
+    region: oregon
+    rootDir: apps/api
+    buildCommand: pip install --upgrade pip && pip install ".[postgres]"
+    startCommand: python -m alembic upgrade head && python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: DEBUG
+        value: "false"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: mesa-db
+          property: connectionString
+      - key: APP_BASE_URL
+        value: https://mesa-api-z7ww.onrender.com
+      - key: CORS_ORIGINS
+        value: https://mesa-web.onrender.com
+      - key: RATE_LIMIT_LOGIN_ATTEMPTS
+        value: "10"
+      - key: RATE_LIMIT_WINDOW_SECONDS
+        value: "60"
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_ID
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: PEY_API_KEY
+        sync: false
+      - key: PEY_WEBHOOK_SECRET
+        sync: false
+      - key: ATTENDANCE_CRON_SECRET
+        generateValue: true
+
+  - type: web
+    name: mesa-web
+    runtime: static
+    rootDir: apps/web
+    buildCommand: npm ci && npm run export:web
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+    envVars:
+      - key: EXPO_PUBLIC_API_URL
+        value: https://mesa-api-z7ww.onrender.com
+      - key: CI
+        value: "true"
+
+  - type: cron
+    name: mesa-attendance
+    runtime: python
+    plan: starter
+    region: oregon
+    # 02:00 UTC ≈ 20:00 America/Mexico_City. Hoy corre afternoon_summary + asistencia.
+    # El trigger daily_report (POST /reports/daily) sigue pendiente de cablear en apps/api
+    # sin inventar endpoints; no se toca backend en este realineamiento.
+    schedule: "0 2 * * *"
+    rootDir: apps/api
+    buildCommand: pip install --upgrade pip && pip install ".[postgres]"
+    startCommand: python -m app.scripts.send_attendance_reminders
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: CORS_ORIGINS
+        value: https://mesa-web.onrender.com
+      - key: DATABASE_URL
+        fromDatabase:
+          name: mesa-db
+          property: connectionString
+      - key: JWT_SECRET
+        fromService:
+          name: mesa-api
+          type: web
+          envVarKey: JWT_SECRET
+      - key: ENCRYPTION_KEY
+        fromService:
+          name: mesa-api
+          type: web
+          envVarKey: ENCRYPTION_KEY
+      - key: WHATSAPP_TOKEN
+        fromService:
+          name: mesa-api
+          type: web
+          envVarKey: WHATSAPP_TOKEN
+      - key: WHATSAPP_PHONE_ID
+        fromService:
+          name: mesa-api
+          type: web
+          envVarKey: WHATSAPP_PHONE_ID
+
+databases:
+  - name: mesa-db
+    plan: basic-256mb
+    region: oregon
