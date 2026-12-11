@@ -138,9 +138,15 @@ export default function RegisterScreen() {
       await signIn(auth);
       router.replace("/");
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        setError("Ese correo ya tiene una cuenta. Entra o usa otro correo.");
+        return;
+      }
       setError(err instanceof ApiError ? err.message : "No se pudo crear el negocio.");
     }
   }
+
+  const emailTaken = error.startsWith("Ese correo ya tiene una cuenta");
 
   const titles = ["Tu cuenta", "Tu negocio", "Tu puesto", "Pey CoDi"];
 
@@ -151,6 +157,13 @@ export default function RegisterScreen() {
         <Text style={{ fontFamily: font.medium, color: rules.muted }}>Paso {step + 1} de 4</Text>
         <Title>{titles[step] ?? "Registro"}</Title>
         {error ? <Banner tone="error" text={error} /> : null}
+        {emailTaken ? (
+          <Pressable accessibilityRole="link" onPress={() => router.replace("/login")}>
+            <Text style={{ fontFamily: font.semibold, color: rules.ink, textDecorationLine: "underline" }}>
+              Entrar
+            </Text>
+          </Pressable>
+        ) : null}
         {step === 0 ? (
           <>
             <Field label="Nombre" value={draft.ownerName} onChangeText={(ownerName) => patch({ ownerName })} />
