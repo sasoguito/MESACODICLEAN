@@ -18,15 +18,16 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     with op.batch_alter_table("sales") as batch:
-        batch.drop_constraint("ck_sales_payment_method_valid", type_="check")
+        # op.f keeps the literal name from p3 create (avoids ck_sales_ck_sales_…).
+        batch.drop_constraint(op.f("ck_sales_payment_method_valid"), type_="check")
         batch.create_check_constraint(
-            "ck_sales_payment_method_valid",
+            op.f("ck_sales_payment_method_valid"),
             "payment_method IN ('cash', 'codi', 'card', 'credit')",
         )
-        batch.drop_constraint("ck_sales_change_consistent", type_="check")
-        batch.drop_constraint("ck_sales_change_non_negative", type_="check")
+        batch.drop_constraint(op.f("ck_sales_change_consistent"), type_="check")
+        batch.drop_constraint(op.f("ck_sales_change_non_negative"), type_="check")
         batch.create_check_constraint(
-            "ck_sales_change_rules",
+            op.f("ck_sales_change_rules"),
             "("
             "payment_method = 'credit' AND amount_received_cents = 0 AND change_cents = 0"
             ") OR ("
@@ -45,7 +46,7 @@ def upgrade() -> None:
             sa.Column("pay_idempotency_key", sa.String(length=64), nullable=True)
         )
         batch.create_foreign_key(
-            "fk_credits_sale_id_sales",
+            op.f("fk_credits_sale_id_sales"),
             "sales",
             ["sale_id"],
             ["id"],
@@ -57,7 +58,7 @@ def upgrade() -> None:
             unique=False,
         )
         batch.create_check_constraint(
-            "ck_credits_collected_payment_method_valid",
+            op.f("ck_credits_collected_payment_method_valid"),
             "collected_payment_method IS NULL OR "
             "collected_payment_method IN ('cash', 'codi')",
         )
@@ -65,26 +66,28 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     with op.batch_alter_table("credits") as batch:
-        batch.drop_constraint("ck_credits_collected_payment_method_valid", type_="check")
+        batch.drop_constraint(
+            op.f("ck_credits_collected_payment_method_valid"), type_="check"
+        )
         batch.drop_index("ix_credits_business_sale")
-        batch.drop_constraint("fk_credits_sale_id_sales", type_="foreignkey")
+        batch.drop_constraint(op.f("fk_credits_sale_id_sales"), type_="foreignkey")
         batch.drop_column("pay_idempotency_key")
         batch.drop_column("collected_payment_method")
         batch.drop_column("customer_phone")
         batch.drop_column("sale_id")
 
     with op.batch_alter_table("sales") as batch:
-        batch.drop_constraint("ck_sales_change_rules", type_="check")
+        batch.drop_constraint(op.f("ck_sales_change_rules"), type_="check")
         batch.create_check_constraint(
-            "ck_sales_change_non_negative",
+            op.f("ck_sales_change_non_negative"),
             "change_cents >= 0",
         )
         batch.create_check_constraint(
-            "ck_sales_change_consistent",
+            op.f("ck_sales_change_consistent"),
             "change_cents = amount_received_cents - total_cents",
         )
-        batch.drop_constraint("ck_sales_payment_method_valid", type_="check")
+        batch.drop_constraint(op.f("ck_sales_payment_method_valid"), type_="check")
         batch.create_check_constraint(
-            "ck_sales_payment_method_valid",
+            op.f("ck_sales_payment_method_valid"),
             "payment_method IN ('cash', 'codi', 'card')",
         )
