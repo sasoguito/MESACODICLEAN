@@ -8715,6 +8715,16 @@
           "opening_cash_cents": {
             "type": "integer",
             "title": "Opening Cash Cents"
+          },
+          "today_cash_cents": {
+            "type": "integer",
+            "title": "Today Cash Cents",
+            "description": "Net cash movement on the business-local calendar day (excludes opening)."
+          },
+          "prior_cash_cents": {
+            "type": "integer",
+            "title": "Prior Cash Cents",
+            "description": "Net cash movement in this open session from previous calendar days (excludes opening)."
           }
         },
         "additionalProperties": false,
@@ -8723,7 +8733,9 @@
           "expected_cash_cents",
           "expected_codi_cents",
           "expected_card_cents",
-          "opening_cash_cents"
+          "opening_cash_cents",
+          "today_cash_cents",
+          "prior_cash_cents"
         ],
         "title": "CashCutPreviewOut"
       },

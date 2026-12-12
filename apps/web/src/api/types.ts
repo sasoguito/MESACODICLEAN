@@ -199,6 +199,10 @@ export type CashCutPreviewOut = {
   expected_codi_cents: number;
   expected_card_cents: number;
   opening_cash_cents: number;
+  /** Net cash movement today (excludes fondo). */
+  today_cash_cents: number;
+  /** Net cash from prior calendar days in this open session (excludes fondo). */
+  prior_cash_cents: number;
 };
 
 export type PaymentIntentOut = {

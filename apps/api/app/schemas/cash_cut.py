@@ -29,6 +29,10 @@ class CashCutPreviewOut(BaseModel):
     expected_codi_cents: int
     expected_card_cents: int
     opening_cash_cents: int
+    # Cash movement on the business-local calendar day (excludes opening/fondo).
+    today_cash_cents: int
+    # Cash movement in this open session from previous calendar days (excludes opening).
+    prior_cash_cents: int
 
 
 class CashCutOut(ORMModel):

@@ -1,22 +1,32 @@
-/** Desglose de Efectivo esperado = acumulado al abrir + efectivo de hoy. */
+/**
+ * Desglose honesto de Efectivo esperado:
+ * Fondo + Efectivo de hoy + Acumulado de días anteriores sin corte.
+ */
 
 export type CorteBreakdown = {
-  accumulatedCents: number;
+  fondoCents: number;
   todayCents: number;
+  priorCents: number;
   totalCents: number;
-  hasAccumulation: boolean;
+  hasPrior: boolean;
+  hasFondo: boolean;
 };
 
 export function corteExpectedBreakdown(
   openingCashCents: number,
+  todayCashCents: number,
+  priorCashCents: number,
   expectedCashCents: number,
 ): CorteBreakdown {
-  const accumulatedCents = Math.max(0, openingCashCents);
-  const todayCents = expectedCashCents - openingCashCents;
+  const fondoCents = Math.max(0, openingCashCents);
+  const todayCents = todayCashCents;
+  const priorCents = priorCashCents;
   return {
-    accumulatedCents,
+    fondoCents,
     todayCents,
+    priorCents,
     totalCents: expectedCashCents,
-    hasAccumulation: accumulatedCents > 0,
+    hasPrior: priorCents !== 0,
+    hasFondo: fondoCents > 0,
   };
 }
