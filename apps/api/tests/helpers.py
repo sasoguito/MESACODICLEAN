@@ -2,12 +2,15 @@ from typing import Any
 
 from httpx import AsyncClient
 
+# Default password used by register_owner / owner_payload in tests.
+OWNER_TEST_PASSWORD = "secreto123"
+
 
 def owner_payload(
     *,
     email: str = "owner@example.com",
     business_name: str = "Papas El Güero",
-    password: str = "secreto123",
+    password: str = OWNER_TEST_PASSWORD,
     mode: str = "solo",
     photo_url: str | None = None,
 ) -> dict[str, Any]:

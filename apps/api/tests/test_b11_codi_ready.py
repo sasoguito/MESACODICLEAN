@@ -8,6 +8,7 @@ from httpx import AsyncClient
 from app.main import app
 from app.services.pey_client import get_pey_client
 from tests.helpers import (
+    OWNER_TEST_PASSWORD,
     auth_headers,
     create_employee,
     login_employee,
@@ -63,14 +64,14 @@ async def test_pey_status_disconnected_when_key_and_webhook_without_clabe(
 
     api_key = await client.put(
         "/api/v1/integrations/pey/api-key",
-        json={"api_key": "pey_live_test_key_no_clabe"},
+        json={"api_key": "pey_live_test_key_no_clabe", "current_password": OWNER_TEST_PASSWORD},
         headers=headers,
     )
     assert api_key.status_code == 200, api_key.text
 
     webhook = await client.put(
         "/api/v1/integrations/pey/webhook-secret",
-        json={"webhook_secret": _webhook_secret()},
+        json={"webhook_secret": _webhook_secret(), "current_password": OWNER_TEST_PASSWORD},
         headers=headers,
     )
     assert webhook.status_code == 200, webhook.text
@@ -115,7 +116,7 @@ async def test_pey_status_pending_clabe_when_bank_account_pending(
 
     api_key = await client.put(
         "/api/v1/integrations/pey/api-key",
-        json={"api_key": "pey_live_test_key_pending_clabe"},
+        json={"api_key": "pey_live_test_key_pending_clabe", "current_password": OWNER_TEST_PASSWORD},
         headers=headers,
     )
     assert api_key.status_code == 200, api_key.text
@@ -127,6 +128,7 @@ async def test_pey_status_pending_clabe_when_bank_account_pending(
             "name": "Ramón Orraca Lascurain",
             "clabe": TEST_CLABE,
             "entity": "PERSON",
+            "current_password": OWNER_TEST_PASSWORD,
         },
         headers=headers,
     )
@@ -148,7 +150,7 @@ async def test_pey_status_pending_clabe_when_bank_account_pending(
     # Webhook secret can still be saved without ACTIVE CLABE.
     webhook = await client.put(
         "/api/v1/integrations/pey/webhook-secret",
-        json={"webhook_secret": _webhook_secret()},
+        json={"webhook_secret": _webhook_secret(), "current_password": OWNER_TEST_PASSWORD},
         headers=headers,
     )
     assert webhook.status_code == 200, webhook.text

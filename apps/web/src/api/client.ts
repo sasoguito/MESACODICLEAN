@@ -526,12 +526,13 @@ export const mesa = {
   pey() {
     return api<PeyIntegrationOut>("/api/v1/integrations/pey");
   },
-  savePeyKey(apiKey: string) {
-    return api<PeyIntegrationOut>("/api/v1/integrations/pey/api-key", "PUT", { api_key: apiKey }).then(() =>
-      api<PeyIntegrationOut>("/api/v1/integrations/pey"),
-    );
+  savePeyKey(apiKey: string, currentPassword: string) {
+    return api<PeyIntegrationOut>("/api/v1/integrations/pey/api-key", "PUT", {
+      api_key: apiKey,
+      current_password: currentPassword,
+    }).then(() => api<PeyIntegrationOut>("/api/v1/integrations/pey"));
   },
-  saveClabe(body: unknown) {
+  saveClabe(body: Record<string, unknown> & { current_password: string }) {
     return api<PeyIntegrationOut>("/api/v1/integrations/pey/bank-account", "POST", body).then(() =>
       api<PeyIntegrationOut>("/api/v1/integrations/pey"),
     );
@@ -539,9 +540,10 @@ export const mesa = {
   refreshPeyBankAccount() {
     return api<PeyIntegrationOut>("/api/v1/integrations/pey/bank-account/refresh", "POST");
   },
-  saveWebhookSecret(secret: string) {
+  saveWebhookSecret(secret: string, currentPassword: string) {
     return api<PeyIntegrationOut>("/api/v1/integrations/pey/webhook-secret", "PUT", {
       webhook_secret: secret,
+      current_password: currentPassword,
     }).then(() => api<PeyIntegrationOut>("/api/v1/integrations/pey"));
   },
   peyTest001() {

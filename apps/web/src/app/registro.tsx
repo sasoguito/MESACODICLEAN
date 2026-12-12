@@ -138,13 +138,14 @@ export default function RegisterScreen() {
     let peyDeferred = false;
     try {
       await mesa.createStall({ name: draft.stallName.trim(), address: address || null });
-      if (draft.apiKey.trim()) await mesa.savePeyKey(draft.apiKey.trim());
+      if (draft.apiKey.trim()) await mesa.savePeyKey(draft.apiKey.trim(), draft.password);
       if (wantsClabe) {
         await mesa.saveClabe({
           alias: draft.alias.trim(),
           name: draft.holder.trim(),
           clabe,
           entity: draft.entity,
+          current_password: draft.password,
         });
       }
     } catch {
