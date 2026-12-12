@@ -18,7 +18,9 @@ from tests.helpers import (
 )
 
 
-async def _scenario(client: AsyncClient, token: str) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+async def _scenario(
+    client: AsyncClient, token: str
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     stall = await create_stall(client, token, name="Puesto Fiado Venta")
     product = await create_product(
         client,
