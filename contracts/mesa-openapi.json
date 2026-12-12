@@ -609,6 +609,32 @@
         ]
       }
     },
+    "/api/v1/businesses/me/cleanup-catalog": {
+      "post": {
+        "tags": [
+          "businesses"
+        ],
+        "summary": "Cleanup Catalog",
+        "operationId": "cleanup_catalog_api_v1_businesses_me_cleanup_catalog_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleanupCatalogResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/employees": {
       "post": {
         "tags": [
@@ -8700,6 +8726,19 @@
           "opening_cash_cents"
         ],
         "title": "CashCutPreviewOut"
+      },
+      "CleanupCatalogResponse": {
+        "properties": {
+          "archived_products": {
+            "type": "integer",
+            "title": "Archived Products"
+          }
+        },
+        "type": "object",
+        "required": [
+          "archived_products"
+        ],
+        "title": "CleanupCatalogResponse"
       }
     },
     "securitySchemes": {
