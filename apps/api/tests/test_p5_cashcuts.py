@@ -128,6 +128,29 @@ async def test_cut_shortage_with_codi_sale_closes_session(
     assert webhook_response.status_code == 202, webhook_response.text
     assert webhook_response.json()["status"] == "processed"
 
+    pending_response = await client.post(
+        "/api/v1/payments/codi-intents",
+        json={
+            "stall_id": stall["id"],
+            "day_session_id": session["id"],
+            "items": [{"product_id": cheap["id"], "quantity": 1}],
+            "idempotency_key": str(uuid.uuid4()),
+        },
+        headers=auth_headers(token),
+    )
+    assert pending_response.status_code in (200, 201), pending_response.text
+    assert pending_response.json()["sale"]["status"] == "pending"
+
+    preview_response = await client.get(
+        f"/api/v1/cash-cuts/preview?day_session_id={session['id']}",
+        headers=auth_headers(token),
+    )
+    assert preview_response.status_code == 200, preview_response.text
+    preview = preview_response.json()
+    assert preview["expected_codi_cents"] == 1
+    assert preview["por_conciliar_cents"] == 1
+    assert preview["por_conciliar_count"] == 1
+
     response = await _create_cut(
         client,
         token,

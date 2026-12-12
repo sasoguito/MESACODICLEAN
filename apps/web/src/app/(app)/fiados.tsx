@@ -7,7 +7,7 @@ import type { CreditOut, StallOut } from "@/api/types";
 import { useSession } from "@/auth/session";
 import { hapticError, hapticSuccess } from "@/logic/haptics";
 import { formatCents, pesosToCents } from "@/logic/money";
-import { creditStatusLabel } from "@/logic/salesPeriod";
+import { creditStatusLabel, isCreditPending } from "@/logic/salesPeriod";
 import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState } from "@/ui/ErrorState";
 import { SkeletonList } from "@/ui/SkeletonList";
@@ -132,7 +132,7 @@ export default function CreditsScreen() {
                   {credit.customer_name}
                 </Text>
                 <Muted>{`${formatCents(credit.amount_cents)} · vence ${credit.due_date} · ${creditStatusLabel(credit.status)}`}</Muted>
-                {credit.status === "pending" ? (
+                {isCreditPending(credit.status) ? (
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[8] }}>
                     <ActionButton label="Cobrar efectivo" onPress={() => pay(credit.id, "cash")} />
                     <ActionButton tone="outline" label="Cobrar CoDi" onPress={() => pay(credit.id, "codi")} />

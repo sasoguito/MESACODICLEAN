@@ -45,6 +45,8 @@ async def preview_cash_cut(
     return CashCutPreviewOut(
         expected_cash_cents=expected.cash,
         expected_codi_cents=expected.codi,
+        por_conciliar_cents=expected.por_conciliar_cents,
+        por_conciliar_count=expected.por_conciliar_count,
         expected_card_cents=expected.card,
         opening_cash_cents=session.opening_cash_cents,
         today_cash_cents=expected.today_cash_cents,

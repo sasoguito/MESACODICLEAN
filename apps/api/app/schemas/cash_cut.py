@@ -27,6 +27,8 @@ class CashCutPreviewOut(BaseModel):
 
     expected_cash_cents: int
     expected_codi_cents: int
+    por_conciliar_cents: int
+    por_conciliar_count: int
     expected_card_cents: int
     opening_cash_cents: int
     # Cash movement on the business-local calendar day (excludes opening/fondo).

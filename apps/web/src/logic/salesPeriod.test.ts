@@ -35,6 +35,7 @@ test("salesPeriodBounds hoy / ayer / semana", () => {
 
 test("isPorConciliar / paymentMethodIcon / formatSaleTime", () => {
   assert.equal(isPorConciliar({ status: "por_conciliar", payment_method: "codi" }), true);
+  assert.equal(isPorConciliar({ status: "UNRECONCILED", payment_method: "codi" }), true);
   assert.equal(isPorConciliar({ status: "paid", payment_method: "codi" }), false);
   assert.equal(isPorConciliar({ status: "pending", payment_method: "codi" }), true);
   assert.equal(paymentMethodIcon("cash"), "cash-outline");
@@ -112,17 +113,20 @@ test("salesSummaryFromTransactions matches Corte CoDi and reports conciliation s
     { status: "paid", payment_method: "cash", total_cents: 700 },
     { status: "por_conciliar", payment_method: "codi", total_cents: 9999 },
     { status: "pending", payment_method: "codi", total_cents: 5000 },
+    { status: "unreconciled", payment_method: "codi", total_cents: 2500 },
   ]);
   const cutPreviewExpectedCodiCents = 12345;
 
   assert.equal(summary.codi_cents, cutPreviewExpectedCodiCents);
   assert.equal(summary.total_cents, 13045);
   assert.equal(summary.sales_count, 2);
-  assert.equal(summary.por_conciliar_cents, 14999);
-  assert.equal(summary.por_conciliar_count, 2);
+  assert.equal(summary.por_conciliar_cents, 17499);
+  assert.equal(summary.por_conciliar_count, 3);
 });
 
 test("creditStatusLabel translates pending credits", () => {
   assert.equal(creditStatusLabel("pending"), "Por cobrar");
+  assert.equal(creditStatusLabel("PENDING"), "Por cobrar");
+  assert.equal(creditStatusLabel(" Pending "), "Por cobrar");
   assert.equal(creditStatusLabel("paid"), "Cobrado");
 });

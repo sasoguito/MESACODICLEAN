@@ -20,3 +20,19 @@ export function sellableCatalogProducts<T extends SellableCatalogProduct>(
 ): T[] {
   return products.filter(isSellableCatalogProduct);
 }
+
+type OwnerCatalogProduct = {
+  is_available: boolean;
+  archived_at?: string | null;
+};
+
+export function isHiddenOwnerProduct(product: OwnerCatalogProduct): boolean {
+  return !product.is_available || Boolean(product.archived_at);
+}
+
+export function ownerCatalogProducts<T extends OwnerCatalogProduct>(
+  products: readonly T[],
+  showHidden = false,
+): T[] {
+  return products.filter((product) => showHidden || !isHiddenOwnerProduct(product));
+}

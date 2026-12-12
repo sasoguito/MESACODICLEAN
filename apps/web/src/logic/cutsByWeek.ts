@@ -85,7 +85,9 @@ export function groupCutsByWeek(
   }
 
   const saleSet = new Set(saleYmds);
-  const mondays = Array.from(byWeek.keys()).sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
+  const allMondays = new Set(byWeek.keys());
+  for (const saleDay of saleSet) allMondays.add(mondayOfWeek(saleDay, timezone));
+  const mondays = Array.from(allMondays).sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
 
   return mondays.map((weekStartYmd) => {
     const weekEndYmd = addDaysYmdUtc(weekStartYmd, 6, timezone);

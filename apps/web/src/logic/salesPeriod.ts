@@ -81,7 +81,13 @@ export function formatSaleTime(iso: string): string {
 /** Venta CoDi aún sin confirmar / marcada por conciliar. */
 export function isPorConciliar(sale: { status: string; payment_method?: string }): boolean {
   const status = sale.status.trim().toLowerCase();
-  if (status === "por_conciliar" || status.includes("conciliar")) return true;
+  if (
+    status === "unreconciled" ||
+    status === "por_conciliar" ||
+    status.includes("conciliar")
+  ) {
+    return true;
+  }
   if (status === "pending" || status === "pending_codi" || status === "awaiting_payment") {
     const method = (sale.payment_method ?? "").toLowerCase();
     return method.includes("codi") || method === "pending";
@@ -136,6 +142,10 @@ export function creditStatusLabel(status: string): string {
   if (normalized === "pending") return "Por cobrar";
   if (normalized === "paid") return "Cobrado";
   return status;
+}
+
+export function isCreditPending(status: string): boolean {
+  return status.trim().toLowerCase() === "pending";
 }
 
 export function isFiadoSale(sale: { payment_method?: string }): boolean {
