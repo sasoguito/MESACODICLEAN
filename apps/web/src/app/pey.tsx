@@ -308,7 +308,7 @@ export default function PeyWizardScreen() {
                             typography.caption,
                             { color: active ? color.bg : color.muted, fontFamily: fontFamily.semibold },
                           ]}>
-                          {index + 1}
+                          {panelStep + 1}
                         </Text>
                       )}
                     </View>

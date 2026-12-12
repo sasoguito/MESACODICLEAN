@@ -13,6 +13,7 @@ import {
   type CodiReadiness,
 } from "@/logic/codiReadiness";
 import { formatCents, pesosToCents } from "@/logic/money";
+import { addDaysYmd, mxYmd } from "@/logic/salesPeriod";
 import { rules } from "@/logic/rules";
 import { ActionButton, Field, Segments } from "@/ui/ui";
 import { Money } from "@/ui/Money";
@@ -76,9 +77,7 @@ export function PaySheet({
   const [method, setMethod] = useState<PayMethod>("efectivo");
   const [creditName, setCreditName] = useState("");
   const [creditPhone, setCreditPhone] = useState("");
-  const [creditDue, setCreditDue] = useState(() =>
-    new Date(Date.now() + 86400000).toISOString().slice(0, 10),
-  );
+  const [creditDue, setCreditDue] = useState(() => addDaysYmd(mxYmd(), 1));
   const [creditError, setCreditError] = useState("");
   const [readiness, setReadiness] = useState<CodiReadiness | null>(null);
   const [onboardingErrorStatus, setOnboardingErrorStatus] = useState<number | null>(null);
