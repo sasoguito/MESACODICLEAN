@@ -24,6 +24,7 @@ import {
   byStall,
   byWeekday,
 } from "@/logic/salesAnalytics";
+import { corteExpectedBreakdown } from "@/logic/corteBreakdown";
 import {
   formatSaleTime,
   isFiadoSale,
@@ -202,10 +203,12 @@ export default function SalesScreen() {
   }
 
   const countedCents = pesosToCents(counted);
-  const openingCash = cutPreview?.opening_cash_cents ?? 0;
   const expectedCash = cutPreview?.expected_cash_cents ?? 0;
   const expectedCodi = cutPreview?.expected_codi_cents ?? 0;
-  const dayCashMovement = expectedCash - openingCash;
+  const corteBreakdown = corteExpectedBreakdown(
+    cutPreview?.opening_cash_cents ?? 0,
+    expectedCash,
+  );
   const pendingCreditsCents = useMemo(
     () => credits.reduce((sum, credit) => sum + (credit.status === "pending" ? credit.amount_cents : 0), 0),
     [credits],
@@ -579,14 +582,6 @@ export default function SalesScreen() {
         {segment === "corte" ? (
           <View style={{ gap: space[16] }}>
             <Card>
-              <Text style={[typography.label, { marginBottom: space[4] }]}>Fondo / base del día</Text>
-              <Money cents={cutPreview?.opening_cash_cents ?? 0} size="h2" />
-              <Text style={[typography.caption, { color: color.muted, marginTop: space[4] }]}>
-                Efectivo inicial al abrir el puesto
-              </Text>
-            </Card>
-
-            <Card>
               <Text style={[typography.label, { marginBottom: space[4] }]}>Esperado en caja</Text>
               <View style={{ flexDirection: "row", gap: space[16] }}>
                 <View style={{ flex: 1, gap: 2 }}>
@@ -599,21 +594,38 @@ export default function SalesScreen() {
                 </View>
               </View>
               {cutPreview ? (
-                <Text
-                  accessibilityLabel={`Desglose: fondo ${formatCents(openingCash)} más movimiento del día ${formatCents(dayCashMovement)} igual ${formatCents(expectedCash)}`}
-                  style={[typography.caption, { color: color.muted, marginTop: space[8] }]}>
-                  {`= Fondo ${formatCents(openingCash)} + movimiento del día ${formatCents(dayCashMovement)}`}
-                </Text>
-              ) : null}
-              <Text style={[typography.caption, { color: color.muted, marginTop: space[4] }]}>
-                Movimiento del día = ventas en efectivo + fiados cobrados en efectivo − gastos −
-                devoluciones.
-              </Text>
-              {!cutPreview ? (
-                <Text style={[typography.caption, { color: color.muted, marginTop: space[4] }]}>
+                <View style={{ marginTop: space[12], gap: space[8] }}>
+                  {corteBreakdown.hasAccumulation ? (
+                    <Text
+                      accessibilityLabel={`Acumulado de días anteriores: ${formatCents(corteBreakdown.accumulatedCents)}`}
+                      style={[typography.body, { color: color.ink }]}>
+                      {`Acumulado (días sin corte): ${formatCents(corteBreakdown.accumulatedCents)}`}
+                    </Text>
+                  ) : (
+                    <Text style={[typography.body, { color: color.ink }]}>
+                      {`Fondo al abrir: ${formatCents(0)}`}
+                    </Text>
+                  )}
+                  <Text
+                    accessibilityLabel={`Efectivo de hoy: ${formatCents(corteBreakdown.todayCents)}`}
+                    style={[typography.body, { color: color.ink }]}>
+                    {`Efectivo de hoy: ${formatCents(corteBreakdown.todayCents)}`}
+                  </Text>
+                  <Text
+                    accessibilityLabel={`Total esperado: ${formatCents(corteBreakdown.totalCents)}`}
+                    style={[typography.label, { fontFamily: fontFamily.semibold, color: color.ink }]}>
+                    {`Total esperado: ${formatCents(corteBreakdown.totalCents)}`}
+                  </Text>
+                  <Text style={[typography.caption, { color: color.muted, marginTop: space[4] }]}>
+                    El acumulado es el efectivo con el que abriste el día (incluye días previos sin
+                    corte). Hoy = ventas en efectivo + fiados cobrados − gastos − devoluciones.
+                  </Text>
+                </View>
+              ) : (
+                <Text style={[typography.caption, { color: color.muted, marginTop: space[8] }]}>
                   Abre el día en el puesto para calcular el esperado.
                 </Text>
-              ) : null}
+              )}
               <View style={{ marginTop: space[12], gap: 2 }}>
                 <Text
                   accessibilityLabel={`Fiados por cobrar: ${formatCents(pendingCreditsCents)}`}
