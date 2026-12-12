@@ -96,6 +96,22 @@ export function isFiadoSale(sale: { payment_method?: string }): boolean {
   return method.includes("credit") || method.includes("fiado");
 }
 
+/** Detail / list status label (fiado stays pendiente until credit is collected). */
+export function saleStatusLabel(
+  sale: { status: string; payment_method?: string },
+  linkedCreditStatus?: string | null,
+): string {
+  if (isPorConciliar(sale)) return "Por conciliar";
+  if (isFiadoSale(sale)) {
+    const credit = (linkedCreditStatus ?? "").toLowerCase();
+    if (credit === "paid" || credit === "cobrado") return "Fiado cobrado";
+    return "Fiado pendiente";
+  }
+  const status = sale.status.trim().toLowerCase();
+  if (status === "paid") return "Pagada";
+  return sale.status;
+}
+
 /** Paid cash/CoDi/card only — excludes por conciliar and fiado from header totals. */
 export function isCountedInSalesTotal(sale: {
   status: string;

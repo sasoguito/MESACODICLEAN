@@ -10,6 +10,7 @@ import {
   matchesSalesListFilter,
   paymentMethodIcon,
   paymentMethodLabel,
+  saleStatusLabel,
   salesHeaderTotals,
   salesPeriodBounds,
 } from "./salesPeriod.ts";
@@ -54,6 +55,22 @@ test("matchesSalesListFilter todas / pagadas / por conciliar / fiado", () => {
   assert.equal(matchesSalesListFilter(pending, "por_conciliar"), true);
   assert.equal(matchesSalesListFilter(credit, "fiado"), true);
   assert.equal(matchesSalesListFilter(paid, "fiado"), false);
+});
+
+test("saleStatusLabel: fiado pendiente vs pagada", () => {
+  assert.equal(
+    saleStatusLabel({ status: "paid", payment_method: "credit" }),
+    "Fiado pendiente",
+  );
+  assert.equal(
+    saleStatusLabel({ status: "paid", payment_method: "credit" }, "paid"),
+    "Fiado cobrado",
+  );
+  assert.equal(saleStatusLabel({ status: "paid", payment_method: "cash" }), "Pagada");
+  assert.equal(
+    saleStatusLabel({ status: "por_conciliar", payment_method: "codi" }),
+    "Por conciliar",
+  );
 });
 
 test("isCountedInSalesTotal excludes por conciliar and fiado", () => {
