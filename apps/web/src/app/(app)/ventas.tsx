@@ -28,9 +28,11 @@ import {
   formatSaleTime,
   isPorConciliar,
   lastDaysBounds,
+  matchesSalesListFilter,
   paymentMethodIcon,
   paymentMethodLabel,
   salesPeriodBounds,
+  type SalesListFilter,
   type SalesPeriod,
 } from "@/logic/salesPeriod";
 import { WeeklyCutsPanel } from "@/features/sales/WeeklyCutsPanel";
@@ -42,6 +44,7 @@ import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState } from "@/ui/ErrorState";
 import { Money } from "@/ui/Money";
 import { Pill } from "@/ui/Pill";
+import { Sheet } from "@/ui/Sheet";
 import { SkeletonList } from "@/ui/SkeletonList";
 import { Toast } from "@/ui/Toast";
 import { ActionButton, Banner, Card, Field, Screen, Segments, Title } from "@/ui/ui";
@@ -53,6 +56,9 @@ export default function SalesScreen() {
   const { profile } = useSession();
   const [segment, setSegment] = useState<Segment>("ventas");
   const [period, setPeriod] = useState<SalesPeriod>("hoy");
+  const [listFilter, setListFilter] = useState<SalesListFilter>("todas");
+  const [detailSale, setDetailSale] = useState<SaleOut | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [stalls, setStalls] = useState<StallOut[]>([]);
   const [stallId, setStallId] = useState<string | null>(null);
   const [products, setProducts] = useState<ProductOut[]>([]);
@@ -202,7 +208,29 @@ export default function SalesScreen() {
     () => credits.reduce((sum, credit) => sum + (credit.status === "pending" ? credit.amount_cents : 0), 0),
     [credits],
   );
+  const visibleSales = useMemo(
+    () => sales.filter((sale) => matchesSalesListFilter(sale, listFilter)),
+    [sales, listFilter],
+  );
+  const visibleTotals = useMemo(() => {
+    let total = 0;
+    for (const sale of visibleSales) total += sale.total_cents;
+    return { count: visibleSales.length, total_cents: total };
+  }, [visibleSales]);
   const differenceCents = countedCents === null ? null : countedCents - expectedCash;
+
+  async function openSaleDetail(sale: SaleOut) {
+    setDetailLoading(true);
+    setDetailSale(sale);
+    try {
+      const full = await mesa.getSale(sale.id);
+      setDetailSale(full);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo cargar el detalle.");
+    } finally {
+      setDetailLoading(false);
+    }
+  }
 
   async function createCredit() {
     const cents = pesosToCents(amount);
@@ -394,28 +422,42 @@ export default function SalesScreen() {
               })}
             </View>
 
-            {summary ? (
-              <Text style={[typography.caption, { color: color.muted }]}>
-                {bounds.label}: {summary.sales.sales_count}{" "}
-                {pluralize(summary.sales.sales_count, "venta", "ventas")} ·{" "}
-                {formatCents(summary.sales.total_cents)}
-                {summary.sales.por_conciliar_count
-                  ? ` · ${summary.sales.por_conciliar_count} por conciliar`
-                  : ""}
-              </Text>
-            ) : null}
+            <Segments
+              value={listFilter}
+              onChange={setListFilter}
+              options={[
+                { id: "todas", label: "Todas" },
+                { id: "pagadas", label: "Pagadas" },
+                { id: "por_conciliar", label: "Por conciliar" },
+                { id: "fiado", label: "Fiado" },
+              ]}
+            />
+
+            <Text style={[typography.caption, { color: color.muted }]}>
+              {bounds.label}: {visibleTotals.count}{" "}
+              {pluralize(visibleTotals.count, "venta", "ventas")} ·{" "}
+              {formatCents(visibleTotals.total_cents)}
+              {summary?.sales.por_conciliar_count
+                ? ` · ${summary.sales.por_conciliar_count} por conciliar en periodo`
+                : ""}
+            </Text>
 
             {sales.length === 0 ? (
               <EmptyState title="Sin ventas" message={`No hay ventas en ${bounds.label.toLowerCase()}.`} />
+            ) : visibleSales.length === 0 ? (
+              <EmptyState title="Sin coincidencias" message="Prueba otro filtro." />
             ) : (
-              sales.map((sale) => {
+              visibleSales.map((sale) => {
                 const pending = isPorConciliar(sale);
                 const isCredit = sale.payment_method === "credit";
                 const icon = paymentMethodIcon(sale.payment_method);
                 const methodLabel = paymentMethodLabel(sale.payment_method);
                 return (
-                  <View
+                  <Pressable
                     key={sale.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Detalle venta ${sale.folio}`}
+                    onPress={() => void openSaleDetail(sale)}
                     style={{
                       flexDirection: "row",
                       alignItems: "center",
@@ -453,7 +495,7 @@ export default function SalesScreen() {
                       ) : null}
                     </View>
                     <Money cents={sale.total_cents} size="body" />
-                  </View>
+                  </Pressable>
                 );
               })
             )}
@@ -728,6 +770,58 @@ export default function SalesScreen() {
           <Banner text="Crea el puesto al registrar el negocio." />
         ) : null}
       </ScrollView>
+
+      <Sheet
+        visible={Boolean(detailSale)}
+        onClose={() => setDetailSale(null)}
+        title={detailSale ? detailSale.folio : "Detalle"}
+        accessibilityLabel="Detalle de venta">
+        {detailSale ? (
+          <View style={{ gap: space[12] }}>
+            {detailLoading ? (
+              <Text style={[typography.caption, { color: color.muted }]}>Cargando…</Text>
+            ) : null}
+            <Text style={[typography.caption, { color: color.muted }]}>
+              {new Date(detailSale.created_at).toLocaleString("es-MX", {
+                timeZone: timezone,
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}
+            </Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[8] }}>
+              <Pill label={paymentMethodLabel(detailSale.payment_method)} />
+              <Pill
+                label={isPorConciliar(detailSale) ? "Por conciliar" : detailSale.status}
+                tone={isPorConciliar(detailSale) ? "warn" : "ok"}
+              />
+            </View>
+            <Money cents={detailSale.total_cents} size="h2" />
+            {(detailSale.items ?? []).map((item) => (
+              <View
+                key={item.id}
+                style={{
+                  flexDirection: "row",
+                  justifyContent: "space-between",
+                  gap: space[12],
+                  paddingVertical: space[8],
+                  borderBottomWidth: 1,
+                  borderBottomColor: color.line,
+                }}>
+                <Text style={[typography.body, { flex: 1 }]}>
+                  {item.quantity}× {item.product_name}
+                </Text>
+                <Money cents={item.line_total_cents} size="body" />
+              </View>
+            ))}
+            {detailSale.change_cents > 0 ? (
+              <Text style={[typography.caption, { color: color.muted }]}>
+                Cambio {formatCents(detailSale.change_cents)}
+              </Text>
+            ) : null}
+            <ActionButton tone="outline" label="Cerrar" onPress={() => setDetailSale(null)} />
+          </View>
+        ) : null}
+      </Sheet>
     </Screen>
   );
 }
