@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -265,6 +265,8 @@ async def get_onboarding_status(
 async def seed_demo(
     principal: Principal = Depends(require_owner),
     db: AsyncSession = Depends(get_db),
+    *,
+    initial_stock: int = Query(50, ge=0, le=10_000),
 ) -> SeedDemoResponse:
     business = await db.get(Business, principal.business_id)
     if business is None:
@@ -326,7 +328,7 @@ async def seed_demo(
                     business_id=principal.business_id,
                     stall_id=stall.id,
                     product_id=product.id,
-                    quantity=50,
+                    quantity=initial_stock,
                 )
             )
 

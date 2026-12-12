@@ -15,7 +15,7 @@ async def test_seed_demo_is_idempotent_and_creates_demo_stock(
     owner = await register_owner(client, email="seed@example.com")
     headers = auth_headers(owner["access_token"])
 
-    first = await seed_demo(client, owner["access_token"])
+    first = await seed_demo(client, owner["access_token"], initial_stock=50)
     assert first["created_stalls"] == 1
     assert first["created_products"] == 3
     assert first["stall"]["name"] == "Puesto principal"
@@ -37,7 +37,7 @@ async def test_seed_demo_is_idempotent_and_creates_demo_stock(
     assert len(levels) == 3
     assert {level["quantity"] for level in levels} == {50}
 
-    second = await seed_demo(client, owner["access_token"])
+    second = await seed_demo(client, owner["access_token"], initial_stock=50)
     assert second["created_stalls"] == 0
     assert second["created_products"] == 0
     assert second["stall"]["id"] == first["stall"]["id"]

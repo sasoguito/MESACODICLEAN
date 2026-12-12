@@ -131,9 +131,15 @@ async def create_product(
     return response.json()
 
 
-async def seed_demo(client: AsyncClient, owner_token: str) -> dict[str, Any]:
+async def seed_demo(
+    client: AsyncClient,
+    owner_token: str,
+    *,
+    initial_stock: int = 0,
+) -> dict[str, Any]:
+    """Tests default to empty shelves; the app UI uses API default (50)."""
     response = await client.post(
-        "/api/v1/businesses/me/seed-demo",
+        f"/api/v1/businesses/me/seed-demo?initial_stock={initial_stock}",
         headers=auth_headers(owner_token),
     )
     assert response.status_code == 200, response.text
