@@ -62,6 +62,7 @@ export default function SellScreen() {
   const { width } = useWindowDimensions();
   const flow = useSaleFlow();
   const setFlowError = flow.setError;
+  const selectFlowStall = flow.selectStall;
   const [stalls, setStalls] = useState<StallOut[]>([]);
   const [stallId, setStallId] = useState<string | null>(null);
   const [products, setProducts] = useState<ProductOut[]>([]);
@@ -153,13 +154,20 @@ export default function SellScreen() {
     const preferred = profile?.employee?.default_stall_id;
     const next = active.find((stall) => stall.id === preferred)?.id ?? active[0]?.id ?? null;
     setStallId(next);
+    selectFlowStall(next);
     if (next) {
       const sessions = await mesa.sessions(next);
       setSession(sessions.find(isDayOpen) ?? null);
     }
     await loadStock(next);
     await refreshQueue();
-  }, [collaborativoOwner, loadStock, profile?.employee?.default_stall_id, refreshQueue]);
+  }, [
+    collaborativoOwner,
+    loadStock,
+    profile?.employee?.default_stall_id,
+    refreshQueue,
+    selectFlowStall,
+  ]);
 
   const load = useCallback(() => {
     let alive = true;
@@ -606,6 +614,7 @@ export default function SellScreen() {
                 accessibilityLabel={stall.name}
                 onPress={() => {
                   setStallId(stall.id);
+                  selectFlowStall(stall.id);
                   void (async () => {
                     try {
                       const sessions = await mesa.sessions(stall.id);

@@ -1287,9 +1287,19 @@ export default function App() {
 
         <footer className="mt-12 border-t border-ink/10 pt-6 flex flex-col sm:flex-row justify-between gap-3 text-sm font-bold">
           <p>MESA · Hackatón México 2026 · Pey + CoDi</p>
-          <p className="text-ink/55">
-            Fuentes: INEGI · ENOE · ENIF 2024 · Banxico
-          </p>
+          <div className="flex flex-col sm:items-end gap-2">
+            <p className="text-ink/55">
+              Fuentes: INEGI · ENOE · ENIF 2024 · Banxico
+            </p>
+            <a
+              href="https://github.com/sasoguito/MESACODICLEAN"
+              target="_blank"
+              rel="noreferrer"
+              className="text-brand underline"
+            >
+              Código fuente en GitHub
+            </a>
+          </div>
         </footer>
       </main>
     </Shell>

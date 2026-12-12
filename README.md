@@ -2,6 +2,8 @@
 
 Punto de venta para puestos, mercados y tianguis. La aplicación combina una web móvil (Expo/React Native) con una API FastAPI.
 
+**Repositorio:** https://github.com/sasoguito/MESACODICLEAN
+
 ## Demo para el jurado
 
 - **App en vivo:** https://mesacodiclean-web.vercel.app

@@ -501,8 +501,18 @@ export const mesa = {
       return list.find((item) => item.id === created.id) ?? created;
     });
   },
-  report(period: "today" | "yesterday" | "week" | string = "today") {
-    return api<ReportSummaryOut>(`/api/v1/reports/summary?period=${encodeURIComponent(period)}`);
+  report(
+    period: "today" | "yesterday" | "week" | string = "today",
+    dateRange?: { dateFrom: string; dateTo: string },
+  ) {
+    const params = new URLSearchParams();
+    if (dateRange) {
+      params.set("date_from", dateRange.dateFrom);
+      params.set("date_to", dateRange.dateTo);
+    } else {
+      params.set("period", period);
+    }
+    return api<ReportSummaryOut>(`/api/v1/reports/summary?${params.toString()}`);
   },
   dailyReport(reportDate?: string) {
     return api<ReportSummaryOut>("/api/v1/reports/daily", "POST", reportDate ? { report_date: reportDate } : {});

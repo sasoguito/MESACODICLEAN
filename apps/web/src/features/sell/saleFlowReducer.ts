@@ -14,9 +14,11 @@ export type SaleFlowState = {
   cart: CartLine[];
   draftKey: string | null;
   phase: SalePhase;
+  stallId: string | null;
 };
 
 export type SaleFlowAction =
+  | { type: "selectStall"; stallId: string | null }
   | {
       type: "addItem";
       product: ProductOut;
@@ -49,6 +51,7 @@ export const initialSaleFlowState: SaleFlowState = {
   cart: [],
   draftKey: null,
   phase: { kind: "cart" },
+  stallId: null,
 };
 
 function upsertCart(cart: CartLine[], product: ProductOut, delta: number): CartLine[] {
@@ -72,8 +75,11 @@ function bumpCart(cart: CartLine[], productId: string, delta: number): CartLine[
     .filter((line) => line.quantity > 0);
 }
 
-function cleared(phaseFallback: SalePhase = { kind: "cart" }): SaleFlowState {
-  return { cart: [], draftKey: null, phase: phaseFallback };
+function cleared(
+  phaseFallback: SalePhase = { kind: "cart" },
+  stallId: string | null = null,
+): SaleFlowState {
+  return { cart: [], draftKey: null, phase: phaseFallback, stallId };
 }
 
 function cartFingerprint(cart: CartLine[]): string {
@@ -90,6 +96,9 @@ function phaseAfterCartEdit(phase: SalePhase): SalePhase {
 
 export function saleFlowReducer(state: SaleFlowState, action: SaleFlowAction): SaleFlowState {
   switch (action.type) {
+    case "selectStall":
+      if (state.stallId === action.stallId) return state;
+      return cleared({ kind: "cart" }, action.stallId);
     case "addItem": {
       const current = state.cart.find((line) => line.product.id === action.product.id)?.quantity ?? 0;
       const nextQty = capQuantity(current + 1, action.stock, Boolean(action.stale));
@@ -97,7 +106,12 @@ export function saleFlowReducer(state: SaleFlowState, action: SaleFlowAction): S
       const cart = upsertCart(state.cart, action.product, nextQty - current);
       if (cartFingerprint(cart) === cartFingerprint(state.cart)) return state;
       // Nueva clave en cada cambio de carrito (vacío→lleno o cantidad/ítems).
-      return { cart, draftKey: action.nextKey, phase: phaseAfterCartEdit(state.phase) };
+      return {
+        cart,
+        draftKey: action.nextKey,
+        phase: phaseAfterCartEdit(state.phase),
+        stallId: state.stallId,
+      };
     }
     case "bump": {
       const current = state.cart.find((line) => line.product.id === action.productId)?.quantity ?? 0;
@@ -108,12 +122,13 @@ export function saleFlowReducer(state: SaleFlowState, action: SaleFlowAction): S
           : Math.max(0, desired);
       if (nextQty === current) return state;
       const cart = bumpCart(state.cart, action.productId, nextQty - current);
-      if (cart.length === 0) return cleared();
+      if (cart.length === 0) return cleared({ kind: "cart" }, state.stallId);
       if (cartFingerprint(cart) === cartFingerprint(state.cart)) return state;
       return {
         cart,
         draftKey: action.nextKey,
         phase: phaseAfterCartEdit(state.phase),
+        stallId: state.stallId,
       };
     }
     case "openCash":
@@ -130,16 +145,16 @@ export function saleFlowReducer(state: SaleFlowState, action: SaleFlowAction): S
         phase: { kind: "codi", intent: action.intent, status: action.intent.status },
       };
     case "paid":
-      return cleared({ kind: "done", sale: action.sale });
+      return cleared({ kind: "done", sale: action.sale }, state.stallId);
     case "closeCodi":
       if (state.phase.kind !== "codi") return state;
       return { ...state, phase: { kind: "cart" } };
     case "renewDraftKey":
       return { ...state, draftKey: action.nextKey, phase: { kind: "cart" } };
     case "cancel":
-      return cleared();
+      return cleared({ kind: "cart" }, state.stallId);
     case "reset":
-      return cleared();
+      return cleared({ kind: "cart" }, state.stallId);
     case "setError":
       return { ...state, phase: { kind: "error", message: action.message } };
     default:
