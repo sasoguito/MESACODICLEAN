@@ -43,6 +43,11 @@ import {
   type SalesListFilter,
   type SalesPeriod,
 } from "@/logic/salesPeriod";
+import {
+  CORTE_CASH_LABEL,
+  CORTE_CODI_LABEL,
+  CORTE_UNRECONCILED_LABEL,
+} from "@/logic/salesLabels";
 import { WeeklyCutsPanel } from "@/features/sales/WeeklyCutsPanel";
 import { cutReasonRequired, validateCutReason } from "@/logic/cutReason";
 import { pluralize } from "@/logic/text";
@@ -647,25 +652,25 @@ export default function SalesScreen() {
               <Text style={[typography.label, { marginBottom: space[4] }]}>Esperado en caja</Text>
               <View style={{ flexDirection: "row", gap: space[16] }}>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={typography.caption}>Efectivo esperado</Text>
+                  <Text style={typography.caption}>{CORTE_CASH_LABEL}</Text>
                   <Money cents={expectedCash} size="h2" />
                 </View>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={typography.caption}>CoDi (no se cuenta en caja)</Text>
+                  <Text style={typography.caption}>{CORTE_CODI_LABEL}</Text>
                   <Money cents={expectedCodi} size="h2" />
                 </View>
               </View>
               {cutPreview || cutSalesSummary ? (
                 <Text style={[typography.body, { color: color.ink, marginTop: space[8] }]}>
-                  {`Por conciliar: ${formatCents(porConciliarCents)}`}
+                  {`${CORTE_UNRECONCILED_LABEL}: ${formatCents(porConciliarCents)}`}
                 </Text>
               ) : null}
               {cutPreview ? (
                 <View style={{ marginTop: space[12], gap: space[8] }}>
                   <Text
-                    accessibilityLabel={`Efectivo esperado ${formatCents(corteBreakdown.totalCents)} igual a fondo ${formatCents(corteBreakdown.fondoCents)} más efectivo de hoy ${formatCents(corteBreakdown.todayCents)} más acumulado de días anteriores sin corte ${formatCents(corteBreakdown.priorCents)}`}
+                    accessibilityLabel={`${CORTE_CASH_LABEL} ${formatCents(corteBreakdown.totalCents)} igual a fondo ${formatCents(corteBreakdown.fondoCents)} más efectivo de hoy ${formatCents(corteBreakdown.todayCents)} más acumulado de días anteriores sin corte ${formatCents(corteBreakdown.priorCents)}`}
                     style={[typography.label, { fontFamily: fontFamily.semibold, color: color.ink }]}>
-                    {`Efectivo esperado ${formatCents(corteBreakdown.totalCents)}`}
+                    {`${CORTE_CASH_LABEL} ${formatCents(corteBreakdown.totalCents)}`}
                   </Text>
                   <Text style={[typography.body, { color: color.ink }]}>
                     {`= Fondo ${formatCents(corteBreakdown.fondoCents)}`}

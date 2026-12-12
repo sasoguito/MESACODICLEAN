@@ -21,6 +21,7 @@ import { hapticError } from "@/logic/haptics";
 import { formatCents } from "@/logic/money";
 import { lastSaleLine, latestActiveSale } from "@/logic/lastSale";
 import { bestDay, byRecentDays } from "@/logic/salesAnalytics";
+import { HOME_DAILY_SUMMARY_LABEL } from "@/logic/salesLabels";
 import {
   dayBoundsIso,
   lastDaysBounds,
@@ -402,7 +403,9 @@ export default function HomeScreen() {
         ) : null}
 
         <Card>
-          <Text style={[typography.caption, { color: color.muted }]}>Ventas de hoy</Text>
+          <Text style={[typography.caption, { color: color.muted }]}>
+            {HOME_DAILY_SUMMARY_LABEL}
+          </Text>
           {salesBlock === "loading" ? (
             <View style={{ gap: space[8] }} accessibilityLabel="Cargando ventas de hoy">
               <Skeleton height={44} width="60%" />
