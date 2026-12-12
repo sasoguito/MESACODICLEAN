@@ -26,11 +26,13 @@ import {
 } from "@/logic/salesAnalytics";
 import {
   formatSaleTime,
+  isFiadoSale,
   isPorConciliar,
   lastDaysBounds,
   matchesSalesListFilter,
   paymentMethodIcon,
   paymentMethodLabel,
+  saleStatusLabel,
   salesHeaderTotals,
   salesPeriodBounds,
   type SalesListFilter,
@@ -200,8 +202,10 @@ export default function SalesScreen() {
   }
 
   const countedCents = pesosToCents(counted);
+  const openingCash = cutPreview?.opening_cash_cents ?? 0;
   const expectedCash = cutPreview?.expected_cash_cents ?? 0;
   const expectedCodi = cutPreview?.expected_codi_cents ?? 0;
+  const dayCashMovement = expectedCash - openingCash;
   const pendingCreditsCents = useMemo(
     () => credits.reduce((sum, credit) => sum + (credit.status === "pending" ? credit.amount_cents : 0), 0),
     [credits],
@@ -594,8 +598,15 @@ export default function SalesScreen() {
                   <Money cents={expectedCodi} size="h2" />
                 </View>
               </View>
-              <Text style={[typography.caption, { color: color.muted, marginTop: space[8] }]}>
-                Fondo al abrir + ventas en efectivo + fiados cobrados en efectivo − gastos −
+              {cutPreview ? (
+                <Text
+                  accessibilityLabel={`Desglose: fondo ${formatCents(openingCash)} más movimiento del día ${formatCents(dayCashMovement)} igual ${formatCents(expectedCash)}`}
+                  style={[typography.caption, { color: color.muted, marginTop: space[8] }]}>
+                  {`= Fondo ${formatCents(openingCash)} + movimiento del día ${formatCents(dayCashMovement)}`}
+                </Text>
+              ) : null}
+              <Text style={[typography.caption, { color: color.muted, marginTop: space[4] }]}>
+                Movimiento del día = ventas en efectivo + fiados cobrados en efectivo − gastos −
                 devoluciones.
               </Text>
               {!cutPreview ? (
@@ -801,16 +812,14 @@ export default function SalesScreen() {
             </Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[8] }}>
               <Pill label={paymentMethodLabel(detailSale.payment_method)} />
-              <Pill
-                label={
-                  isPorConciliar(detailSale)
-                    ? "Por conciliar"
-                    : detailSale.status === "paid"
-                      ? "Pagada"
-                      : detailSale.status
-                }
-                tone={isPorConciliar(detailSale) ? "warn" : "ok"}
-              />
+              {(() => {
+                const linked = credits.find((credit) => credit.sale_id === detailSale.id);
+                const statusLabel = saleStatusLabel(detailSale, linked?.status);
+                const warn =
+                  isPorConciliar(detailSale) ||
+                  (isFiadoSale(detailSale) && linked?.status !== "paid");
+                return <Pill label={statusLabel} tone={warn ? "warn" : "ok"} />;
+              })()}
             </View>
             <Money cents={detailSale.total_cents} size="h2" />
             {(detailSale.items ?? []).map((item) => (

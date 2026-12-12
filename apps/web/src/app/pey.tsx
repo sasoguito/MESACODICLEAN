@@ -13,8 +13,8 @@ import { maskWebhookUrl } from "@/logic/maskSecret";
 import { refreshClabeThenOnboarding } from "@/logic/peyRefresh";
 import {
   PEY_TOTAL_STEPS,
+  buildPeyGuideRows,
   peyStepFromOnboarding,
-  peyUiStepForKey,
 } from "@/logic/peyWizardSteps";
 import { Sheet } from "@/ui/Sheet";
 import { SkeletonList } from "@/ui/SkeletonList";
@@ -211,16 +211,10 @@ export default function PeyWizardScreen() {
   const missingWebhook = Boolean(status && !status.pey.webhook_configured);
   const vinculado = status?.state === "vinculado" || status?.state_label === "Vinculado";
   const intentPaid = intent ? isIntentPaid(intent) : false;
-  const guideSteps =
-    status?.steps?.length === TOTAL_STEPS
-      ? status.steps
-      : [
-          { key: "api", title: "API key", description: "", status: "pending", action: null },
-          { key: "clabe", title: "CLABE", description: "", status: "pending", action: null },
-          { key: "webhook", title: "Webhook", description: "", status: "pending", action: null },
-          { key: "test", title: "Prueba $0.01", description: "", status: "pending", action: null },
-          { key: "done", title: "Listo", description: "", status: "pending", action: null },
-        ];
+  const guideSteps = buildPeyGuideRows({
+    state: status?.state,
+    steps: status?.steps,
+  });
 
   return (
     <Screen>
@@ -268,15 +262,16 @@ export default function PeyWizardScreen() {
             {notice ? <Toast message={notice} onDismiss={() => setNotice("")} /> : null}
 
             <View style={{ gap: space[8] }}>
-              {guideSteps.map((item, index) => {
-                const done = item.status === "done" || status?.steps[index]?.status === "done";
-                const panelStep = peyUiStepForKey(item.key, Boolean(intent));
+              {guideSteps.map((item) => {
+                const done = item.status === "done";
+                const panelStep = item.panelStep;
                 const active = step === panelStep;
+                const displayStep = panelStep + 1;
                 return (
                   <Pressable
                     key={item.key}
                     accessibilityRole="button"
-                    accessibilityLabel={`${item.title}${done ? ", listo" : ""}`}
+                    accessibilityLabel={`${item.title}, paso ${displayStep}${done ? ", listo" : ""}`}
                     onPress={() => {
                       setError("");
                       stepPinnedRef.current = true;
@@ -308,7 +303,7 @@ export default function PeyWizardScreen() {
                             typography.caption,
                             { color: active ? color.bg : color.muted, fontFamily: fontFamily.semibold },
                           ]}>
-                          {panelStep + 1}
+                          {displayStep}
                         </Text>
                       )}
                     </View>
