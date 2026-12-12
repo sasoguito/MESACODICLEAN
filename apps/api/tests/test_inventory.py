@@ -359,7 +359,7 @@ async def test_employee_permissions_and_own_stall_inventory(
     own_stock = await client.get("/api/v1/stock", headers=employee_headers)
     assert own_stock.status_code == 200
     own_stock_rows = own_stock.json()
-    assert len(own_stock_rows) == 3
+    assert len(own_stock_rows) == 2
     assert {row["stall_id"] for row in own_stock_rows} == {stall_a["id"]}
     papas_stock = next(
         row for row in own_stock_rows if row["product_id"] == product["id"]

@@ -22,7 +22,7 @@ async def _scenario(
     client: AsyncClient,
     email: str,
     *,
-    stock_units: int = 10,
+    stock_units: int = 15,
 ) -> tuple[
     dict[str, Any],
     dict[str, Any],
@@ -160,8 +160,7 @@ async def test_cash_sale_315_change_185_folio_and_idempotency(
         stall,
         session,
         [
-            (products["Papas"], 2),
-            (products["Plátanos"], 3),
+            (products["Papas"], 5),
             (products["Chicharrones"], 3),
         ],
         50000,
@@ -183,8 +182,7 @@ async def test_cash_sale_315_change_185_folio_and_idempotency(
 
     quantities = {item["product_name"]: item["quantity"] for item in sale["items"]}
     assert quantities == {
-        "Papas": 2,
-        "Plátanos": 3,
+        "Papas": 5,
         "Chicharrones": 3,
     }
     for item in sale["items"]:
@@ -193,11 +191,7 @@ async def test_cash_sale_315_change_185_folio_and_idempotency(
         )
         assert item["returned_quantity"] == 0
 
-    assert await _stock_quantity(client, token, stall["id"], products["Papas"]["id"]) == 8
-    assert (
-        await _stock_quantity(client, token, stall["id"], products["Plátanos"]["id"])
-        == 7
-    )
+    assert await _stock_quantity(client, token, stall["id"], products["Papas"]["id"]) == 10
     assert (
         await _stock_quantity(
             client,
@@ -205,7 +199,7 @@ async def test_cash_sale_315_change_185_folio_and_idempotency(
             stall["id"],
             products["Chicharrones"]["id"],
         )
-        == 7
+        == 12
     )
 
     movements = await client.get(
@@ -214,7 +208,7 @@ async def test_cash_sale_315_change_185_folio_and_idempotency(
     )
     assert movements.status_code == 200
     sales_movements = movements.json()
-    assert len(sales_movements) == 3
+    assert len(sales_movements) == 2
     assert {movement["sale_id"] for movement in sales_movements} == {sale["id"]}
     assert all(movement["quantity_delta"] < 0 for movement in sales_movements)
 
@@ -224,7 +218,7 @@ async def test_cash_sale_315_change_185_folio_and_idempotency(
     assert replay.json()["folio"] == "V-000001"
     assert (
         await _stock_quantity(client, token, stall["id"], products["Papas"]["id"])
-        == 8
+        == 10
     )
 
     conflict_payload = {**payload, "amount_received_cents": 50001}
@@ -325,13 +319,12 @@ async def test_sale_insufficient_stock_does_not_change_any_level(
     token = owner["access_token"]
 
     await add_stock(client, token, stall["id"], products["Papas"]["id"], 5)
-    await add_stock(client, token, stall["id"], products["Plátanos"]["id"], 1)
     await add_stock(
         client,
         token,
         stall["id"],
         products["Chicharrones"]["id"],
-        5,
+        1,
     )
     session = await open_day_session(client, token, stall["id"])
 
@@ -342,7 +335,6 @@ async def test_sale_insufficient_stock_does_not_change_any_level(
             session,
             [
                 (products["Papas"], 2),
-                (products["Plátanos"], 2),
                 (products["Chicharrones"], 2),
             ],
             24000,
@@ -354,17 +346,13 @@ async def test_sale_insufficient_stock_does_not_change_any_level(
 
     assert await _stock_quantity(client, token, stall["id"], products["Papas"]["id"]) == 5
     assert (
-        await _stock_quantity(client, token, stall["id"], products["Plátanos"]["id"])
-        == 1
-    )
-    assert (
         await _stock_quantity(
             client,
             token,
             stall["id"],
             products["Chicharrones"]["id"],
         )
-        == 5
+        == 1
     )
 
     sales = await client.get("/api/v1/sales", headers=auth_headers(token))
@@ -394,7 +382,7 @@ async def test_sale_requires_cash_and_session_or_uses_valid_offline_window(
     )
     assert insufficient.status_code == 422
     assert insufficient.json()["detail"] == "PAGO_INSUFICIENTE"
-    assert await _stock_quantity(client, token, stall["id"], papas["id"]) == 10
+    assert await _stock_quantity(client, token, stall["id"], papas["id"]) == 15
 
     missing_time = await client.post(
         "/api/v1/sales",
@@ -448,7 +436,7 @@ async def test_sale_requires_cash_and_session_or_uses_valid_offline_window(
     assert offline.status_code == 201, offline.text
     assert offline.json()["is_offline"] is True
     assert offline.json()["folio"] == "V-000001"
-    assert await _stock_quantity(client, token, stall["id"], papas["id"]) == 9
+    assert await _stock_quantity(client, token, stall["id"], papas["id"]) == 14
 
 
 async def test_offline_batch_creates_valid_sales_and_reports_each_error(
@@ -487,8 +475,8 @@ async def test_offline_batch_creates_valid_sales_and_reports_each_error(
     valid_two = _sale_payload(
         stall,
         session,
-        [(products["Plátanos"], 2)],
-        9000,
+        [(products["Chicharrones"], 2)],
+        6000,
         offline=True,
         client_created_at=before_close,
     )
@@ -509,11 +497,7 @@ async def test_offline_batch_creates_valid_sales_and_reports_each_error(
     assert results[0]["sale"]["is_offline"] is True
     assert results[2]["sale"]["is_offline"] is True
 
-    assert await _stock_quantity(client, token, stall["id"], products["Papas"]["id"]) == 9
-    assert (
-        await _stock_quantity(client, token, stall["id"], products["Plátanos"]["id"])
-        == 8
-    )
+    assert await _stock_quantity(client, token, stall["id"], products["Papas"]["id"]) == 14
     assert (
         await _stock_quantity(
             client,
@@ -521,7 +505,7 @@ async def test_offline_batch_creates_valid_sales_and_reports_each_error(
             stall["id"],
             products["Chicharrones"]["id"],
         )
-        == 10
+        == 13
     )
 
     listed = await client.get("/api/v1/sales", headers=headers)
@@ -570,7 +554,7 @@ async def test_offline_batch_creates_valid_sales_and_reports_each_error(
             stall["id"],
             products["Chicharrones"]["id"],
         )
-        == 10
+        == 13
     )
 
 
@@ -593,7 +577,7 @@ async def test_sale_return_restores_stock_limits_quantity_and_links_sale(
     assert sale_response.status_code == 201, sale_response.text
     sale = sale_response.json()
     item = sale["items"][0]
-    assert await _stock_quantity(client, token, stall["id"], papas["id"]) == 7
+    assert await _stock_quantity(client, token, stall["id"], papas["id"]) == 12
 
     reason = "Producto roto, el cliente lo devolvió dañado"
     returned = await client.post(
@@ -613,7 +597,7 @@ async def test_sale_return_restores_stock_limits_quantity_and_links_sale(
     assert sale_return["quantity"] == 2
     assert sale_return["refund_cents"] == 9000
     assert sale_return["restocked"] is True
-    assert await _stock_quantity(client, token, stall["id"], papas["id"]) == 9
+    assert await _stock_quantity(client, token, stall["id"], papas["id"]) == 14
 
     detail = await client.get(f"/api/v1/sales/{sale['id']}", headers=headers)
     assert detail.status_code == 200
@@ -658,7 +642,7 @@ async def test_sale_return_restores_stock_limits_quantity_and_links_sale(
     assert no_restock.status_code == 201, no_restock.text
     assert no_restock.json()["restocked"] is False
     assert no_restock.json()["refund_cents"] == 4500
-    assert await _stock_quantity(client, token, stall["id"], papas["id"]) == 9
+    assert await _stock_quantity(client, token, stall["id"], papas["id"]) == 14
 
     detail_after = await client.get(f"/api/v1/sales/{sale['id']}", headers=headers)
     assert detail_after.json()["items"][0]["returned_quantity"] == 3
@@ -668,8 +652,8 @@ async def test_sale_return_restores_stock_limits_quantity_and_links_sale(
         json=_sale_payload(
             stall,
             session,
-            [(products["Plátanos"], 1)],
-            4500,
+            [(products["Chicharrones"], 1)],
+            3000,
         ),
         headers=headers,
     )

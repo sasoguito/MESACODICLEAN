@@ -29,6 +29,7 @@ import {
   isPorConciliar,
   lastDaysBounds,
   paymentMethodIcon,
+  paymentMethodLabel,
   salesPeriodBounds,
   type SalesPeriod,
 } from "@/logic/salesPeriod";
@@ -396,6 +397,7 @@ export default function SalesScreen() {
               sales.map((sale) => {
                 const pending = isPorConciliar(sale);
                 const icon = paymentMethodIcon(sale.payment_method);
+                const methodLabel = paymentMethodLabel(sale.payment_method);
                 return (
                   <View
                     key={sale.id}
@@ -421,7 +423,7 @@ export default function SalesScreen() {
                     <View style={{ flex: 1, gap: 2 }}>
                       <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>{sale.folio}</Text>
                       <Text style={[typography.caption, { color: color.muted }]}>
-                        {formatSaleTime(sale.created_at)}
+                        {methodLabel} · {formatSaleTime(sale.created_at)}
                       </Text>
                       {pending ? (
                         <View style={{ gap: 2 }}>

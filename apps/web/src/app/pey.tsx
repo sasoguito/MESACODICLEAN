@@ -24,7 +24,7 @@ const TEST_NO_SALE_COPY =
   "La prueba de $0.01 solo valida tu conexión y no genera venta. Los cobros CoDi hechos desde Vender sí aparecen en Ventas y Corte.";
 
 const CONFIRM_COPY =
-  "Esto puede redirigir los cobros CoDi a otra cuenta. ¿Confirmas?";
+  "Esto puede redirigir los cobros CoDi a otra cuenta. ¿Confirmas con tu contraseña?";
 
 type PendingSave = "api_key" | "clabe" | "webhook";
 
