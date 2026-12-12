@@ -1,6 +1,4 @@
-import hashlib
 import json
-import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -19,7 +17,6 @@ from app.services.payments import process_webhook
 from app.services.pey_client import PeyClient, get_pey_client
 from app.services.whatsapp import verify_webhook_signature
 
-logger = logging.getLogger("mesa.webhooks")
 router = APIRouter()
 
 
@@ -49,19 +46,6 @@ async def receive_pey_webhook(
         )
 
     raw_body = await request.body()
-    # TEMP: diagnóstico de 401 en firma Pey — quitar tras identificar la causa.
-    sig_header = request.headers.get("webhook-signature", "")
-    logger.warning(
-        "webhook_diag webhook_id=%s sig_present=%s sig_prefix=%s "
-        "secret_starts_whsec=%s secret_len=%s body_len=%s body_sha256=%s",
-        request.headers.get("webhook-id", "")[:12],
-        bool(sig_header),
-        sig_header[:16] if sig_header else "",
-        secret.startswith("whsec_") if secret else False,
-        len(secret) if secret else 0,
-        len(raw_body),
-        hashlib.sha256(raw_body).hexdigest()[:16],
-    )
     settings = get_settings()
     if not verify_standard_webhook(
         secret,
