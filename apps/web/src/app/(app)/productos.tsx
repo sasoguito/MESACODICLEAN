@@ -458,37 +458,45 @@ export default function ProductsScreen() {
                     </Text>
                     <Money cents={product.price_cents} size="body" />
                   </View>
-                  <View style={{ alignItems: "center", gap: 2, maxWidth: 88 }}>
-                    <Switch
-                      accessibilityLabel={
-                        product.is_available
-                          ? `Disponible en Vender, ${product.name}`
-                          : `Agotado, oculto en Vender, ${product.name}`
-                      }
-                      accessibilityHint="Agotado oculta el producto en Vender; puedes volver a activarlo."
-                      value={product.is_available}
-                      disabled={togglingId === product.id}
-                      onValueChange={(next) => void toggle(product, next)}
-                      trackColor={{ false: color.line, true: color.okSoft }}
-                      thumbColor={product.is_available ? color.ok : color.muted}
-                    />
-                    <Text style={[typography.caption, { textAlign: "center" }]}>
+                  {isOwner ? (
+                    <View style={{ alignItems: "center", gap: 2, maxWidth: 88 }}>
+                      <Switch
+                        accessibilityLabel={
+                          product.is_available
+                            ? `Disponible en Vender, ${product.name}`
+                            : `Agotado, oculto en Vender, ${product.name}`
+                        }
+                        accessibilityHint="Agotado oculta el producto en Vender; puedes volver a activarlo."
+                        value={product.is_available}
+                        disabled={togglingId === product.id}
+                        onValueChange={(next) => void toggle(product, next)}
+                        trackColor={{ false: color.line, true: color.okSoft }}
+                        thumbColor={product.is_available ? color.ok : color.muted}
+                      />
+                      <Text style={[typography.caption, { textAlign: "center" }]}>
+                        {product.is_available ? "En Vender" : "Oculto"}
+                      </Text>
+                    </View>
+                  ) : (
+                    <Text style={[typography.caption, { color: color.muted, maxWidth: 72, textAlign: "center" }]}>
                       {product.is_available ? "En Vender" : "Oculto"}
                     </Text>
-                  </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Menú de ${product.name}`}
-                    onPress={() => setMenuFor(product)}
-                    hitSlop={8}
-                    style={{
-                      width: 44,
-                      height: 44,
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}>
-                    <Ionicons name="ellipsis-horizontal" size={22} color={color.ink} />
-                  </Pressable>
+                  )}
+                  {isOwner ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Menú de ${product.name}`}
+                      onPress={() => setMenuFor(product)}
+                      hitSlop={8}
+                      style={{
+                        width: 44,
+                        height: 44,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}>
+                      <Ionicons name="ellipsis-horizontal" size={22} color={color.ink} />
+                    </Pressable>
+                  ) : null}
                 </View>
               ))
             )}

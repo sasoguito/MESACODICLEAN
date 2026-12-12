@@ -239,11 +239,19 @@ async def test_product_availability_and_update(client: AsyncClient) -> None:
 
     employee = await create_employee(client, owner["access_token"])
     employee_login = await login_employee(client, employee["code"])
-    employee_sold_out = await client.post(
-        f"/api/v1/products/{product['id']}/sold-out",
-        headers=auth_headers(employee_login["access_token"]),
-    )
-    assert employee_sold_out.status_code == 403
+    emp_headers = auth_headers(employee_login["access_token"])
+    for method, path, json_payload in [
+        ("post", "/api/v1/products", {"name": "Hack", "price_cents": 1000}),
+        ("patch", f"/api/v1/products/{product['id']}", {"is_available": False}),
+        ("post", f"/api/v1/products/{product['id']}/sold-out", None),
+        ("post", f"/api/v1/products/{product['id']}/available", None),
+        ("delete", f"/api/v1/products/{product['id']}", None),
+    ]:
+        forbidden = await client.request(
+            method, path, json=json_payload, headers=emp_headers
+        )
+        assert forbidden.status_code == 403, forbidden.text
+        assert forbidden.json()["detail"] == "SOLO_DUENO"
 
 
 async def test_stall_update_and_soft_delete(client: AsyncClient) -> None:
