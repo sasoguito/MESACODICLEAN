@@ -89,6 +89,23 @@ export function isPorConciliar(sale: { status: string; payment_method?: string }
   return false;
 }
 
+export type SalesListFilter = "todas" | "pagadas" | "por_conciliar" | "fiado";
+
+export function matchesSalesListFilter(
+  sale: { status: string; payment_method?: string },
+  filter: SalesListFilter,
+): boolean {
+  if (filter === "todas") return true;
+  if (filter === "fiado") {
+    const method = (sale.payment_method ?? "").toLowerCase();
+    return method.includes("credit") || method.includes("fiado");
+  }
+  if (filter === "por_conciliar") return isPorConciliar(sale);
+  // pagadas: cobradas y no pendientes de conciliar
+  const status = sale.status.trim().toLowerCase();
+  return status === "paid" && !isPorConciliar(sale);
+}
+
 export function paymentMethodIcon(
   method: string,
 ): "cash-outline" | "qr-code-outline" | "card-outline" | "book-outline" | "ellipse-outline" {

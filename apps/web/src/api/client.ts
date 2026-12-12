@@ -415,6 +415,9 @@ export const mesa = {
     }
     return all.slice(0, max);
   },
+  getSale(id: string) {
+    return api<SaleOut>(`/api/v1/sales/${id}`);
+  },
   createSale(body: SaleCreateRequest) {
     return createSaleOnce(body, {
       post: (payload) => api<SaleOut>("/api/v1/sales", "POST", payload),

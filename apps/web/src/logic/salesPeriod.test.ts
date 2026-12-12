@@ -6,6 +6,7 @@ import {
   dayBoundsIso,
   formatSaleTime,
   isPorConciliar,
+  matchesSalesListFilter,
   paymentMethodIcon,
   paymentMethodLabel,
   salesPeriodBounds,
@@ -39,4 +40,16 @@ test("isPorConciliar / paymentMethodIcon / formatSaleTime", () => {
   assert.equal(paymentMethodLabel("fiado"), "Fiado");
   assert.equal(paymentMethodLabel("credit"), "Fiado");
   assert.match(formatSaleTime("2026-03-15T18:30:00.000Z"), /^\d{2}:\d{2}$/);
+});
+
+test("matchesSalesListFilter todas / pagadas / por conciliar / fiado", () => {
+  const paid = { status: "paid", payment_method: "cash" };
+  const credit = { status: "paid", payment_method: "credit" };
+  const pending = { status: "por_conciliar", payment_method: "codi" };
+  assert.equal(matchesSalesListFilter(paid, "todas"), true);
+  assert.equal(matchesSalesListFilter(paid, "pagadas"), true);
+  assert.equal(matchesSalesListFilter(pending, "pagadas"), false);
+  assert.equal(matchesSalesListFilter(pending, "por_conciliar"), true);
+  assert.equal(matchesSalesListFilter(credit, "fiado"), true);
+  assert.equal(matchesSalesListFilter(paid, "fiado"), false);
 });
