@@ -79,3 +79,54 @@ async def test_seed_demo_requires_owner(client: AsyncClient) -> None:
         headers=auth_headers(login["access_token"]),
     )
     assert response.status_code == 403
+
+
+async def test_cleanup_catalog_archives_junk_without_touching_real_skus(
+    client: AsyncClient,
+) -> None:
+    owner = await register_owner(client, email="cleanup@example.com")
+    headers = auth_headers(owner["access_token"])
+
+    keep = await create_product(
+        client,
+        owner["access_token"],
+        name="Tacos",
+        price_cents=2500,
+    )
+    await create_product(
+        client,
+        owner["access_token"],
+        name="Prueba Auditoría",
+        price_cents=1,
+    )
+    await create_product(
+        client,
+        owner["access_token"],
+        name="Penny",
+        price_cents=1,
+    )
+
+    response = await client.post(
+        "/api/v1/businesses/me/cleanup-catalog",
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["archived_products"] == 2
+
+    visible = await client.get("/api/v1/products", headers=headers)
+    assert visible.status_code == 200
+    names = {product["name"] for product in visible.json()}
+    assert names == {"Tacos"}
+    assert keep["id"] in {product["id"] for product in visible.json()}
+
+
+async def test_cleanup_catalog_requires_owner(client: AsyncClient) -> None:
+    owner = await register_owner(client, email="cleanup-employee@example.com")
+    employee = await create_employee(client, owner["access_token"])
+    login = await login_employee(client, employee["code"])
+
+    response = await client.post(
+        "/api/v1/businesses/me/cleanup-catalog",
+        headers=auth_headers(login["access_token"]),
+    )
+    assert response.status_code == 403

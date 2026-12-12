@@ -9,3 +9,7 @@ class SeedDemoResponse(BaseModel):
     products: list[ProductOut]
     created_stalls: int
     created_products: int
+
+
+class CleanupCatalogResponse(BaseModel):
+    archived_products: int

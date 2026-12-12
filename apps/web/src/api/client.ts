@@ -286,6 +286,9 @@ export const mesa = {
   seedDemo() {
     return api<unknown>("/api/v1/businesses/me/seed-demo", "POST");
   },
+  cleanupCatalog() {
+    return api<{ archived_products: number }>("/api/v1/businesses/me/cleanup-catalog", "POST");
+  },
   whatsapp() {
     return api<WhatsAppStatusOut>("/api/v1/businesses/me/whatsapp");
   },

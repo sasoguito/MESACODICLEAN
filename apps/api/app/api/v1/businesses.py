@@ -1,3 +1,5 @@
+import uuid
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,7 +23,7 @@ from app.schemas.business import (
 )
 from app.schemas.pey import PeyOnboardingStatus
 from app.schemas.product import ProductOut
-from app.schemas.seed import SeedDemoResponse
+from app.schemas.seed import CleanupCatalogResponse, SeedDemoResponse
 from app.schemas.stall import StallOut
 from app.services.payments import get_integration, get_or_create_integration
 from app.services.pey_onboarding import build_onboarding_status, business_out
@@ -34,6 +36,62 @@ _DEMO_PRODUCTS = (
     ("Papas", 4500, "Comida"),
 )
 _DEMO_PRODUCT_NAMES = frozenset(name for name, _price, _category in _DEMO_PRODUCTS)
+_JUNK_PRODUCT_NAMES = frozenset(
+    {
+        "prueba auditoria",
+        "prueba auditoría",
+        "prueba codi",
+    }
+)
+
+
+def _normalize_product_name(name: str) -> str:
+    return " ".join(name.strip().lower().split())
+
+
+def _is_junk_product(product: Product) -> bool:
+    if product.price_cents <= 1:
+        return True
+    return _normalize_product_name(product.name) in _JUNK_PRODUCT_NAMES
+
+
+def _archive_product(product: Product) -> None:
+    product.archived_at = utcnow()
+    product.is_available = False
+
+
+async def _archive_junk_products(db: AsyncSession, business_id: uuid.UUID) -> int:
+    """Archive $0.01 / prueba SKUs. Returns how many were newly archived."""
+    rows = (
+        await db.scalars(
+            select(Product).where(
+                Product.business_id == business_id,
+                Product.archived_at.is_(None),
+            )
+        )
+    ).all()
+    archived = 0
+    for product in rows:
+        if _is_junk_product(product):
+            _archive_product(product)
+            archived += 1
+    return archived
+
+
+async def _archive_non_demo_products(db: AsyncSession, business_id: uuid.UUID) -> int:
+    """Archive every active product that is not a demo SKU."""
+    rows = (
+        await db.scalars(
+            select(Product).where(
+                Product.business_id == business_id,
+                Product.archived_at.is_(None),
+                Product.name.not_in(_DEMO_PRODUCT_NAMES),
+            )
+        )
+    ).all()
+    for product in rows:
+        _archive_product(product)
+    return len(rows)
 
 
 @router.get("/me", response_model=BusinessOut)
@@ -321,18 +379,8 @@ async def seed_demo(
             product.archived_at = None
         products.append(product)
 
-    extras = (
-        await db.scalars(
-            select(Product).where(
-                Product.business_id == principal.business_id,
-                Product.archived_at.is_(None),
-                Product.name.not_in(_DEMO_PRODUCT_NAMES),
-            )
-        )
-    ).all()
-    for extra in extras:
-        extra.archived_at = utcnow()
-        extra.is_available = False
+    await _archive_non_demo_products(db, principal.business_id)
+    await _archive_junk_products(db, principal.business_id)
 
     for product in products:
         stock = await db.scalar(
@@ -361,3 +409,19 @@ async def seed_demo(
         created_stalls=created_stalls,
         created_products=created_products,
     )
+
+
+@router.post("/me/cleanup-catalog", response_model=CleanupCatalogResponse)
+async def cleanup_catalog(
+    principal: Principal = Depends(require_owner),
+    db: AsyncSession = Depends(get_db),
+) -> CleanupCatalogResponse:
+    business = await db.get(Business, principal.business_id)
+    if business is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="NEGOCIO_NO_ENCONTRADO",
+        )
+    archived = await _archive_junk_products(db, principal.business_id)
+    await db.commit()
+    return CleanupCatalogResponse(archived_products=archived)
