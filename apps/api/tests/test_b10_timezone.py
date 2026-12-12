@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from httpx import AsyncClient
@@ -122,6 +122,22 @@ async def test_summary_yesterday_and_date_range(
     assert c["period"] == "custom"
     assert c["start"].startswith("2026-12-08T06:00:00")
     assert c["end"].startswith("2026-12-10T06:00:00")
+
+    today = date(2026, 12, 10)
+    for days in (7, 30):
+        date_from = today - timedelta(days=days - 1)
+        ranged = await client.get(
+            "/api/v1/reports/summary",
+            params={"date_from": date_from.isoformat(), "date_to": today.isoformat()},
+            headers=auth_headers(token),
+        )
+        assert ranged.status_code == 200, ranged.text
+        summary = ranged.json()
+        assert summary["period"] == "custom"
+        assert summary["start"].startswith(f"{date_from.isoformat()}T06:00:00")
+        assert summary["end"].startswith(
+            f"{(today + timedelta(days=1)).isoformat()}T06:00:00"
+        )
 
 
 @pytest.mark.asyncio

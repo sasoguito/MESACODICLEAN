@@ -153,6 +153,30 @@ test("cancel limpia carrito y draftKey", () => {
   assert.equal(state.phase.kind, "cart");
 });
 
+test("cambiar puesto limpia el carrito, cantidades y clave del puesto anterior", () => {
+  let state = saleFlowReducer(initialSaleFlowState, {
+    type: "selectStall",
+    stallId: "puesto-1",
+  });
+  state = saleFlowReducer(state, {
+    type: "addItem",
+    product: papa,
+    nextKey: "draft-puesto-1",
+  });
+  state = saleFlowReducer(state, {
+    type: "bump",
+    productId: papa.id,
+    delta: 2,
+    nextKey: "draft-puesto-1-updated",
+  });
+
+  state = saleFlowReducer(state, { type: "selectStall", stallId: "puesto-2" });
+  assert.equal(state.stallId, "puesto-2");
+  assert.deepEqual(state.cart, []);
+  assert.equal(state.draftKey, null);
+  assert.equal(state.phase.kind, "cart");
+});
+
 test("createSaleOnce reintenta solo GET y cachea el POST", async () => {
   clearSalePostCache();
   const body: SaleCreateRequest = {

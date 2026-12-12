@@ -19,20 +19,53 @@ import {
   salesSummaryFromTransactions,
 } from "./salesPeriod.ts";
 
-test("salesPeriodBounds hoy / ayer / semana", () => {
+test("salesPeriodBounds usa el mismo rango Hoy / últimos 7 / últimos 30 días", () => {
   const fixed = new Date("2026-03-15T18:00:00.000Z"); // 12:00 en MX
   const hoy = salesPeriodBounds("hoy", fixed);
   assert.equal(hoy.reportPeriod, "today");
-  assert.ok(hoy.fromIso < hoy.toIso);
+  assert.equal(hoy.fromDate, "2026-03-15");
+  assert.equal(hoy.toDate, "2026-03-15");
+  assert.deepEqual(
+    { fromIso: hoy.fromIso, toIso: hoy.toIso },
+    dayBoundsIso("2026-03-15"),
+  );
 
-  const ayer = salesPeriodBounds("ayer", fixed);
-  assert.equal(ayer.reportPeriod, "yesterday");
-  assert.ok(ayer.toIso < hoy.fromIso);
+  const last7 = salesPeriodBounds("7dias", fixed);
+  assert.equal(last7.reportPeriod, "custom");
+  assert.equal(last7.label, "Últimos 7 días");
+  assert.equal(last7.fromDate, addDaysYmd("2026-03-15", -6));
+  assert.equal(last7.toDate, hoy.toDate);
+  assert.equal(last7.fromIso, dayBoundsIso(last7.fromDate).fromIso);
+  assert.equal(last7.toIso, hoy.toIso);
 
-  const week = salesPeriodBounds("semana", fixed);
-  assert.equal(week.reportPeriod, "week");
-  assert.equal(week.fromIso, dayBoundsIso(addDaysYmd("2026-03-15", -6)).fromIso);
-  assert.equal(week.toIso, dayBoundsIso("2026-03-15").toIso);
+  const last30 = salesPeriodBounds("30dias", fixed);
+  assert.equal(last30.reportPeriod, "custom");
+  assert.equal(last30.label, "Últimos 30 días");
+  assert.equal(last30.fromDate, addDaysYmd("2026-03-15", -29));
+  assert.equal(last30.toDate, hoy.toDate);
+  assert.equal(last30.fromIso, dayBoundsIso(last30.fromDate).fromIso);
+  assert.equal(last30.toIso, hoy.toIso);
+});
+
+test("encabezado y métricas suman las mismas ventas visibles en Hoy/7/30", () => {
+  const fixed = new Date("2026-03-15T18:00:00.000Z");
+  const sales = [
+    { status: "paid", payment_method: "cash", total_cents: 4500, created_at: "2026-03-15T18:00:00Z" },
+    { status: "paid", payment_method: "codi", total_cents: 3000, created_at: "2026-03-09T18:00:00Z" },
+    { status: "paid", payment_method: "cash", total_cents: 2000, created_at: "2026-02-15T18:00:00Z" },
+  ];
+
+  for (const period of ["hoy", "7dias", "30dias"] as const) {
+    const bounds = salesPeriodBounds(period, fixed);
+    const visible = sales.filter((sale) => {
+      const createdAt = Date.parse(sale.created_at);
+      return createdAt >= Date.parse(bounds.fromIso) && createdAt <= Date.parse(bounds.toIso);
+    });
+    const header = salesHeaderTotals(visible, "todas");
+    const metrics = salesSummaryFromTransactions(visible);
+    assert.equal(header.count, metrics.sales_count);
+    assert.equal(header.total_cents, metrics.total_cents);
+  }
 });
 
 test("isPorConciliar / paymentMethodIcon / formatSaleTime", () => {

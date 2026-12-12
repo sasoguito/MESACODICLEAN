@@ -65,6 +65,12 @@ import { color, fontFamily, radius, space, type as typography } from "@/ui/theme
 
 type Segment = "ventas" | "fiados" | "merma" | "corte" | "reportes" | "gastos";
 
+const salesPeriodOptions: { id: SalesPeriod; label: string }[] = [
+  { id: "hoy", label: "Hoy" },
+  { id: "7dias", label: "Últimos 7 días" },
+  { id: "30dias", label: "Últimos 30 días" },
+];
+
 export default function SalesScreen() {
   const { profile } = useSession();
   const [segment, setSegment] = useState<Segment>("ventas");
@@ -100,7 +106,6 @@ export default function SalesScreen() {
   const [reportText, setReportText] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [chartDays, setChartDays] = useState<7 | 30>(7);
   const [chartSales, setChartSales] = useState<SaleOut[]>([]);
   const [chartsLoading, setChartsLoading] = useState(false);
 
@@ -136,7 +141,6 @@ export default function SalesScreen() {
   const fetchLists = useCallback(async () => {
     setDue((current) => current || new Date(Date.now() + 86400000).toISOString().slice(0, 10));
     const range = salesPeriodBounds(period);
-    const chartRange = lastDaysBounds(chartDays);
     const cutHistoryRange = lastDaysBounds(28);
     setChartsLoading(true);
     const [
@@ -157,10 +161,15 @@ export default function SalesScreen() {
         mesa.credits(),
         mesa.expenses(),
         mesa.cashCuts(),
-        mesa.report(range.reportPeriod).catch(() => mesa.report("today")),
+        mesa.report(
+          range.reportPeriod,
+          range.reportPeriod === "custom"
+            ? { dateFrom: range.fromDate, dateTo: range.toDate }
+            : undefined,
+        ),
         mesa.salesPaged(undefined, {
-          dateFrom: chartRange.fromIso,
-          dateTo: chartRange.toIso,
+          dateFrom: range.fromIso,
+          dateTo: range.toIso,
           pageSize: 200,
           max: 2000,
         }),
@@ -224,11 +233,16 @@ export default function SalesScreen() {
       setCutPreview(null);
       setCutSalesSummary(null);
     }
-  }, [period, chartDays, profile?.employee?.default_stall_id, stallId]);
+  }, [period, profile?.employee?.default_stall_id, stallId]);
 
   const load = useCallback(() => {
     let alive = true;
+    setLoading(true);
     setError("");
+    setSummary(null);
+    setReportText("");
+    setSales([]);
+    setChartSales([]);
     void fetchLists()
       .catch((err: unknown) => {
         if (!alive) return;
@@ -416,8 +430,8 @@ export default function SalesScreen() {
   async function shareReport() {
     setError("");
     try {
-      const daily = await mesa.dailyReport();
-      const text = `Corte MESA\n${formatCents(daily.sales.total_cents)} en ${daily.sales.sales_count} ventas\nEfectivo ${formatCents(daily.sales.cash_cents)} · CoDi ${formatCents(daily.sales.codi_cents)}\nGastos ${formatCents(daily.expenses.total_cents)} · Merma ${daily.waste.units} pzas\nVentas netas ${formatCents(daily.utility_cents)}`;
+      if (!summary) return setError("Espera a que cargue el reporte del periodo.");
+      const text = `Reporte MESA · ${bounds.label}\n${formatCents(summary.sales.total_cents)} en ${summary.sales.sales_count} ventas\nEfectivo ${formatCents(summary.sales.cash_cents)} · CoDi ${formatCents(summary.sales.codi_cents)}\nGastos ${formatCents(summary.expenses.total_cents)} · Merma ${summary.waste.units} pzas\nVentas netas ${formatCents(summary.utility_cents)}`;
       setReportText(text.replace(/\n/g, " · "));
       const prefs = await loadWhatsAppPrefs();
       const digits = prefs.phone.replace(/\D/g, "").slice(-10);
@@ -458,13 +472,7 @@ export default function SalesScreen() {
         {segment === "ventas" && !loading ? (
           <View style={{ gap: space[12] }}>
             <View style={{ flexDirection: "row", gap: space[8] }}>
-              {(
-                [
-                  { id: "hoy", label: "Hoy" },
-                  { id: "ayer", label: "Ayer" },
-                  { id: "semana", label: "Semana" },
-                ] as const
-              ).map((item) => {
+              {salesPeriodOptions.map((item) => {
                 const selected = period === item.id;
                 return (
                   <Pressable
@@ -776,14 +784,14 @@ export default function SalesScreen() {
           <View style={{ gap: space[16] }}>
             <Banner text={reportText || "Cargando el reporte."} />
             <View style={{ flexDirection: "row", gap: space[8] }}>
-              {([7, 30] as const).map((days) => {
-                const on = chartDays === days;
+              {salesPeriodOptions.map((item) => {
+                const on = period === item.id;
                 return (
                   <Pressable
-                    key={days}
+                    key={item.id}
                     accessibilityRole="button"
-                    accessibilityLabel={`Últimos ${days} días`}
-                    onPress={() => setChartDays(days)}
+                    accessibilityLabel={`Periodo ${item.label}`}
+                    onPress={() => setPeriod(item.id)}
                     style={{
                       flex: 1,
                       minHeight: 44,
@@ -797,7 +805,7 @@ export default function SalesScreen() {
                         fontFamily: fontFamily.semibold,
                         color: on ? color.bg : color.ink,
                       }}>
-                      {days} días
+                      {item.label}
                     </Text>
                   </Pressable>
                 );

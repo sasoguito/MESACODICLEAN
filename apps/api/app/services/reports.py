@@ -353,9 +353,7 @@ async def _summary_for_window(
     by_stall, by_employee = await _group_totals(db, business.id, start, end)
     top_products = await _top_products(db, business.id, start, end)
     sold_out = await _sold_out(db, business.id)
-    utility_cents = (
-        metrics.sales_total_cents - metrics.expenses_cents - metrics.waste_cents
-    )
+    utility_cents = metrics.sales_total_cents - metrics.expenses_cents
 
     return ReportSummaryOut(
         period=period,
@@ -423,11 +421,7 @@ async def build_summary(
             sales_count=prev_metrics.sales_count,
             expenses_cents=prev_metrics.expenses_cents,
             waste_cents=prev_metrics.waste_cents,
-            utility_cents=(
-                prev_metrics.sales_total_cents
-                - prev_metrics.expenses_cents
-                - prev_metrics.waste_cents
-            ),
+            utility_cents=prev_metrics.sales_total_cents - prev_metrics.expenses_cents,
             sales_change_pct=_pct_change(
                 summary.sales.total_cents, prev_metrics.sales_total_cents
             ),

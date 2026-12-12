@@ -1,6 +1,6 @@
 /** Filtros de listado de ventas (zona America/Mexico_City). */
 
-export type SalesPeriod = "hoy" | "ayer" | "semana";
+export type SalesPeriod = "hoy" | "7dias" | "30dias";
 
 const MX = "America/Mexico_City";
 /** México ya no observa DST; UTC−06 fijo. */
@@ -32,12 +32,14 @@ export function dayBoundsIso(ymd: string): { fromIso: string; toIso: string } {
 export function lastDaysBounds(
   days: number,
   now: Date = new Date(),
-): { fromIso: string; toIso: string; label: string } {
+): { fromIso: string; toIso: string; fromDate: string; toDate: string; label: string } {
   const today = mxYmd(now);
   const start = addDaysYmd(today, -(Math.max(1, days) - 1));
   return {
     fromIso: dayBoundsIso(start).fromIso,
     toIso: dayBoundsIso(today).toIso,
+    fromDate: start,
+    toDate: today,
     label: `${days} días`,
   };
 }
@@ -45,24 +47,27 @@ export function lastDaysBounds(
 export function salesPeriodBounds(
   period: SalesPeriod,
   now: Date = new Date(),
-): { fromIso: string; toIso: string; reportPeriod: "today" | "yesterday" | "week"; label: string } {
+): {
+  fromIso: string;
+  toIso: string;
+  fromDate: string;
+  toDate: string;
+  reportPeriod: "today" | "custom";
+  label: string;
+} {
   const today = mxYmd(now);
   if (period === "hoy") {
     const bounds = dayBoundsIso(today);
-    return { ...bounds, reportPeriod: "today", label: "Hoy" };
+    return {
+      ...bounds,
+      fromDate: today,
+      toDate: today,
+      reportPeriod: "today",
+      label: "Hoy",
+    };
   }
-  if (period === "ayer") {
-    const yesterday = addDaysYmd(today, -1);
-    const bounds = dayBoundsIso(yesterday);
-    return { ...bounds, reportPeriod: "yesterday", label: "Ayer" };
-  }
-  const start = addDaysYmd(today, -6);
-  return {
-    fromIso: dayBoundsIso(start).fromIso,
-    toIso: dayBoundsIso(today).toIso,
-    reportPeriod: "week",
-    label: "Semana",
-  };
+  const days = period === "7dias" ? 7 : 30;
+  return { ...lastDaysBounds(days, now), reportPeriod: "custom", label: `Últimos ${days} días` };
 }
 
 export function formatSaleTime(iso: string): string {

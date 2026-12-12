@@ -3,11 +3,13 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.business_time import date_window
 from app.models.payment_intent import PaymentIntent
 from tests.helpers import (
     add_stock,
@@ -186,7 +188,7 @@ async def test_summary_today_matches_requested_flow(
     assert summary["expenses"]["count"] == 1
     assert summary["waste"]["units"] == 3
     assert summary["waste"]["total_cents"] == 13500
-    assert summary["utility_cents"] == 15501
+    assert summary["utility_cents"] == 29001
     assert summary["cash_shortage_cents"] == 0
 
     assert len(summary["by_stall"]) == 1
@@ -205,6 +207,55 @@ async def test_summary_today_matches_requested_flow(
     assert summary["previous"] is not None
     assert summary["previous"]["sales_total_cents"] == 0
     assert summary["previous"]["sales_change_pct"] is None
+
+
+async def test_period_summary_matches_sales_list_for_today_7_and_30_days(
+    client: AsyncClient,
+) -> None:
+    owner = await register_owner(client, email="reports-period-list@example.com")
+    token = owner["access_token"]
+    stall, products, session = await _sales_scenario(client, token)
+    sale = await _cash_sale(client, token, stall, session, products)
+    assert sale.status_code == 201, sale.text
+
+    today = datetime.now(ZoneInfo("America/Mexico_City")).date()
+    for days in (1, 7, 30):
+        date_from = today - timedelta(days=days - 1)
+        start, _ = date_window("America/Mexico_City", date_from)
+        _, end = date_window("America/Mexico_City", today)
+        list_response = await client.get(
+            "/api/v1/sales",
+            params={
+                "date_from": start.replace(tzinfo=UTC).isoformat(),
+                "date_to": (end - timedelta(milliseconds=1))
+                .replace(tzinfo=UTC)
+                .isoformat(),
+            },
+            headers=auth_headers(token),
+        )
+        assert list_response.status_code == 200, list_response.text
+        listed = list_response.json()
+
+        if days == 1:
+            summary_response = await client.get(
+                "/api/v1/reports/summary?period=today",
+                headers=auth_headers(token),
+            )
+        else:
+            summary_response = await client.get(
+                "/api/v1/reports/summary",
+                params={"date_from": date_from.isoformat(), "date_to": today.isoformat()},
+                headers=auth_headers(token),
+            )
+        assert summary_response.status_code == 200, summary_response.text
+        summary = summary_response.json()
+        paid = [item for item in listed if item["status"] == "paid"]
+        assert summary["sales"]["sales_count"] == len(paid)
+        assert summary["sales"]["total_cents"] == sum(
+            item["total_cents"] for item in paid
+        )
+        assert summary["by_stall"][0]["total_cents"] == summary["sales"]["total_cents"]
+        assert sum(item["total_cents"] for item in summary["top_products"]) == 31500
 
 
 async def test_export_csv_uses_mxn_format(
@@ -233,6 +284,66 @@ async def test_export_csv_uses_mxn_format(
     assert stall["name"] in body
 
 
+@pytest.mark.parametrize(
+    ("name", "price_cents", "email"),
+    [
+        ("Venta $45", 4500, "reports-waste-45@example.com"),
+        ("Demo $3,465.05", 346505, "reports-waste-demo@example.com"),
+    ],
+)
+async def test_net_sales_ignore_waste(
+    client: AsyncClient,
+    name: str,
+    price_cents: int,
+    email: str,
+) -> None:
+    owner = await register_owner(client, email=email)
+    token = owner["access_token"]
+    stall, _products, session = await _sales_scenario(client, token)
+    product = await create_product(
+        client,
+        token,
+        name=name,
+        price_cents=price_cents,
+    )
+    await add_stock(client, token, stall["id"], product["id"], 2)
+
+    sale = await client.post(
+        "/api/v1/sales",
+        json={
+            "stall_id": stall["id"],
+            "day_session_id": session["id"],
+            "items": [{"product_id": product["id"], "quantity": 1}],
+            "amount_received_cents": price_cents,
+            "idempotency_key": str(uuid.uuid4()),
+        },
+        headers=auth_headers(token),
+    )
+    assert sale.status_code == 201, sale.text
+
+    waste = await client.post(
+        "/api/v1/inventory/waste",
+        json={
+            "stall_id": stall["id"],
+            "product_id": product["id"],
+            "quantity": 1,
+            "reason": "roto",
+        },
+        headers=auth_headers(token),
+    )
+    assert waste.status_code in (200, 201), waste.text
+
+    response = await client.get(
+        "/api/v1/reports/summary?period=today",
+        headers=auth_headers(token),
+    )
+    assert response.status_code == 200, response.text
+    summary = response.json()
+    assert summary["sales"]["total_cents"] == price_cents
+    assert summary["waste"]["total_cents"] == price_cents
+    assert summary["utility_cents"] == price_cents
+
+
 async def test_daily_report_created_once_per_day(
     client: AsyncClient,
 ) -> None:
@@ -248,7 +359,7 @@ async def test_daily_report_created_once_per_day(
     assert response.status_code == 200, response.text
     summary = response.json()
     assert summary["sales"]["total_cents"] == 31501
-    assert summary["utility_cents"] == 15501
+    assert summary["utility_cents"] == 29001
 
     whatsapp = await _count_notifications(
         client, token, "daily_report", channel="whatsapp"
@@ -257,7 +368,7 @@ async def test_daily_report_created_once_per_day(
     assert len(whatsapp) == 1
     assert len(inbox) == 1
     assert "$315.01" in whatsapp[0]["body"]
-    assert "ventas netas $155.01" in whatsapp[0]["body"]
+    assert "ventas netas $290.01" in whatsapp[0]["body"]
     assert "merma 3 pza(s)" in whatsapp[0]["body"]
 
     response = await client.post(

@@ -80,6 +80,10 @@ export function useSaleFlow() {
     dispatch({ type: "setError", message });
   }, []);
 
+  const selectStall = useCallback((stallId: string | null) => {
+    dispatch({ type: "selectStall", stallId });
+  }, []);
+
   const total = useMemo(() => cartTotalCents(state.cart), [state.cart]);
   const count = useMemo(() => cartCount(state.cart), [state.cart]);
   const canCharge = showsChargeButtons(state);
@@ -100,6 +104,7 @@ export function useSaleFlow() {
     cancel,
     reset,
     setError,
+    selectStall,
   };
 }
 
