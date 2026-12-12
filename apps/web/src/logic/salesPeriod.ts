@@ -135,6 +135,47 @@ export function salesSummaryFromTransactions(
   return summary;
 }
 
+export function corteCodiSummaryFromTransactions(
+  sales: { status: string; payment_method?: string; total_cents: number }[],
+): { codi_cents: number; por_conciliar_cents: number; por_conciliar_count: number } {
+  const summary = { codi_cents: 0, por_conciliar_cents: 0, por_conciliar_count: 0 };
+  for (const sale of sales) {
+    if ((sale.payment_method ?? "").trim().toLowerCase() !== "codi") continue;
+    const status = sale.status.trim().toLowerCase();
+    if (status === "paid") {
+      summary.codi_cents += sale.total_cents;
+    } else if (
+      status === "pending" ||
+      status === "pending_codi" ||
+      status === "awaiting_payment" ||
+      status === "unreconciled" ||
+      status === "por_conciliar" ||
+      status.includes("conciliar")
+    ) {
+      summary.por_conciliar_cents += sale.total_cents;
+      summary.por_conciliar_count += 1;
+    }
+  }
+  return summary;
+}
+
+export function resolveCorteCodiTotals(
+  preview: {
+    expected_codi_cents?: number | null;
+    por_conciliar_cents?: number | null;
+  } | null,
+  fallback: Pick<
+    ReturnType<typeof corteCodiSummaryFromTransactions>,
+    "codi_cents" | "por_conciliar_cents"
+  > | null,
+): { codi_cents: number; por_conciliar_cents: number } {
+  return {
+    codi_cents: preview?.expected_codi_cents ?? fallback?.codi_cents ?? 0,
+    por_conciliar_cents:
+      preview?.por_conciliar_cents ?? fallback?.por_conciliar_cents ?? 0,
+  };
+}
+
 export type SalesListFilter = "todas" | "pagadas" | "por_conciliar" | "fiado";
 
 export function creditStatusLabel(status: string): string {

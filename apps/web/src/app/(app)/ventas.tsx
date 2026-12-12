@@ -35,10 +35,11 @@ import {
   matchesSalesListFilter,
   paymentMethodIcon,
   paymentMethodLabel,
+  corteCodiSummaryFromTransactions,
+  resolveCorteCodiTotals,
   saleStatusLabel,
   salesHeaderTotals,
   salesPeriodBounds,
-  salesSummaryFromTransactions,
   type SalesListFilter,
   type SalesPeriod,
 } from "@/logic/salesPeriod";
@@ -73,10 +74,11 @@ export default function SalesScreen() {
   const [credits, setCredits] = useState<CreditOut[]>([]);
   const [expenses, setExpenses] = useState<ExpenseOut[]>([]);
   const [cuts, setCuts] = useState<CashCutOut[]>([]);
+  const [cutHistorySales, setCutHistorySales] = useState<SaleOut[]>([]);
   const [summary, setSummary] = useState<ReportSummaryOut | null>(null);
   const [cutPreview, setCutPreview] = useState<CashCutPreviewOut | null>(null);
   const [cutSalesSummary, setCutSalesSummary] = useState<
-    ReturnType<typeof salesSummaryFromTransactions> | null
+    ReturnType<typeof corteCodiSummaryFromTransactions> | null
   >(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -109,13 +111,40 @@ export default function SalesScreen() {
   const hourChart = useMemo(() => byHour(chartSales, timezone), [chartSales, timezone]);
   const stallChart = useMemo(() => byStall(chartSales, stallNames), [chartSales, stallNames]);
   const best = useMemo(() => bestDay(chartSales, timezone), [chartSales, timezone]);
+  const cutHistoryDays = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          cutHistorySales.map((sale) =>
+            new Intl.DateTimeFormat("en-CA", {
+              timeZone: timezone,
+              year: "numeric",
+              month: "2-digit",
+              day: "2-digit",
+            }).format(new Date(sale.created_at)),
+          ),
+        ),
+      ),
+    [cutHistorySales, timezone],
+  );
 
   const fetchLists = useCallback(async () => {
     setDue((current) => current || new Date(Date.now() + 86400000).toISOString().slice(0, 10));
     const range = salesPeriodBounds(period);
     const chartRange = lastDaysBounds(chartDays);
+    const cutHistoryRange = lastDaysBounds(28);
     setChartsLoading(true);
-    const [stallList, productList, saleList, creditList, expenseList, cutList, periodSummary, chartList] =
+    const [
+      stallList,
+      productList,
+      saleList,
+      creditList,
+      expenseList,
+      cutList,
+      periodSummary,
+      chartList,
+      cutHistorySales,
+    ] =
       await Promise.all([
         mesa.stalls(),
         mesa.products(),
@@ -127,6 +156,12 @@ export default function SalesScreen() {
         mesa.salesPaged(undefined, {
           dateFrom: chartRange.fromIso,
           dateTo: chartRange.toIso,
+          pageSize: 200,
+          max: 2000,
+        }),
+        mesa.salesPaged(undefined, {
+          dateFrom: cutHistoryRange.fromIso,
+          dateTo: cutHistoryRange.toIso,
           pageSize: 200,
           max: 2000,
         }),
@@ -142,6 +177,7 @@ export default function SalesScreen() {
     setCredits(creditList);
     setExpenses(expenseList);
     setCuts(cutList);
+    setCutHistorySales(cutHistorySales);
     setSummary(periodSummary);
     setChartSales(chartList);
     setChartsLoading(false);
@@ -169,7 +205,7 @@ export default function SalesScreen() {
           ]);
           setCutPreview(preview);
           setCutSalesSummary(
-            sessionSales ? salesSummaryFromTransactions(sessionSales) : null,
+            sessionSales ? corteCodiSummaryFromTransactions(sessionSales) : null,
           );
         } else {
           setCutPreview(null);
@@ -222,10 +258,9 @@ export default function SalesScreen() {
 
   const countedCents = pesosToCents(counted);
   const expectedCash = cutPreview?.expected_cash_cents ?? 0;
-  const expectedCodi =
-    cutPreview?.expected_codi_cents ?? cutSalesSummary?.codi_cents ?? 0;
-  const porConciliarCents =
-    cutPreview?.por_conciliar_cents ?? cutSalesSummary?.por_conciliar_cents ?? 0;
+  const codiTotals = resolveCorteCodiTotals(cutPreview, cutSalesSummary);
+  const expectedCodi = codiTotals.codi_cents;
+  const porConciliarCents = codiTotals.por_conciliar_cents;
   const corteBreakdown = corteExpectedBreakdown(
     cutPreview?.opening_cash_cents ?? 0,
     cutPreview?.today_cash_cents ?? 0,
@@ -726,14 +761,7 @@ export default function SalesScreen() {
                 cuts={cuts}
                 stalls={stalls}
                 timezone={profile?.business.timezone || "America/Mexico_City"}
-                saleYmds={sales.map((sale) =>
-                  new Intl.DateTimeFormat("en-CA", {
-                    timeZone: profile?.business.timezone || "America/Mexico_City",
-                    year: "numeric",
-                    month: "2-digit",
-                    day: "2-digit",
-                  }).format(new Date(sale.created_at)),
-                )}
+                saleYmds={cutHistoryDays}
               />
             </View>
           </View>

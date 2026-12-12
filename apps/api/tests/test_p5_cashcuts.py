@@ -101,16 +101,20 @@ async def test_cut_shortage_with_codi_sale_closes_session(
     assert response.status_code == 201, response.text
     assert response.json()["total_cents"] == 31500
 
-    cheap = await create_product(
-        client, token, name="Prueba CoDi", price_cents=1, category="Otro"
+    confirmed_codi = await create_product(
+        client, token, name="Prueba CoDi", price_cents=5, category="Otro"
     )
-    await add_stock(client, token, stall["id"], cheap["id"], 5)
+    pending_codi = await create_product(
+        client, token, name="Pendiente CoDi", price_cents=1, category="Otro"
+    )
+    await add_stock(client, token, stall["id"], confirmed_codi["id"], 5)
+    await add_stock(client, token, stall["id"], pending_codi["id"], 5)
     response = await client.post(
         "/api/v1/payments/codi-intents",
         json={
             "stall_id": stall["id"],
             "day_session_id": session["id"],
-            "items": [{"product_id": cheap["id"], "quantity": 1}],
+            "items": [{"product_id": confirmed_codi["id"], "quantity": 1}],
             "idempotency_key": str(uuid.uuid4()),
         },
         headers=auth_headers(token),
@@ -133,7 +137,7 @@ async def test_cut_shortage_with_codi_sale_closes_session(
         json={
             "stall_id": stall["id"],
             "day_session_id": session["id"],
-            "items": [{"product_id": cheap["id"], "quantity": 1}],
+            "items": [{"product_id": pending_codi["id"], "quantity": 1}],
             "idempotency_key": str(uuid.uuid4()),
         },
         headers=auth_headers(token),
@@ -141,15 +145,33 @@ async def test_cut_shortage_with_codi_sale_closes_session(
     assert pending_response.status_code in (200, 201), pending_response.text
     assert pending_response.json()["sale"]["status"] == "pending"
 
+    for customer, amount_cents in (("Fiado grande", 4000), ("Fiado pequeño", 1)):
+        credit_response = await client.post(
+            "/api/v1/credits",
+            json={
+                "customer_name": customer,
+                "amount_cents": amount_cents,
+                "due_date": "2026-12-19",
+                "stall_id": stall["id"],
+            },
+            headers=auth_headers(token),
+        )
+        assert credit_response.status_code == 201, credit_response.text
+
     preview_response = await client.get(
         f"/api/v1/cash-cuts/preview?day_session_id={session['id']}",
         headers=auth_headers(token),
     )
     assert preview_response.status_code == 200, preview_response.text
     preview = preview_response.json()
-    assert preview["expected_codi_cents"] == 1
+    assert preview["expected_codi_cents"] == 5
     assert preview["por_conciliar_cents"] == 1
     assert preview["por_conciliar_count"] == 1
+    assert {
+        "expected_codi_cents",
+        "por_conciliar_cents",
+        "por_conciliar_count",
+    }.issubset(preview)
 
     response = await _create_cut(
         client,
@@ -161,7 +183,7 @@ async def test_cut_shortage_with_codi_sale_closes_session(
     assert response.status_code == 201, response.text
     cut = response.json()
     assert cut["expected_cash_cents"] == 31500
-    assert cut["expected_codi_cents"] == 1
+    assert cut["expected_codi_cents"] == 5
     assert cut["expected_card_cents"] == 0
     assert cut["counted_cash_cents"] == 30000
     assert cut["difference_cents"] == -1500
