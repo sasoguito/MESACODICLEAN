@@ -138,6 +138,14 @@ async def compute_expected_cents(
 ) -> ExpectedCents:
     window_end = session.closed_at or datetime.now(UTC)
 
+    business = await db.scalar(
+        select(Business).where(Business.id == session.business_id)
+    )
+    tz_name = business.timezone if business is not None else None
+    day_start, day_end = date_window(tz_name, local_day(tz_name))
+    day_start = ensure_aware_utc(day_start)
+    day_end = ensure_aware_utc(day_end)
+
     async def _paid_total(method: str) -> int:
         total = await db.scalar(
             select(func.coalesce(func.sum(Sale.total_cents), 0)).where(
@@ -148,6 +156,19 @@ async def compute_expected_cents(
         )
         return int(total or 0)
 
+    async def _paid_codi_today() -> int:
+        total = await db.scalar(
+            select(func.coalesce(func.sum(Sale.total_cents), 0)).where(
+                Sale.day_session_id == session.id,
+                func.lower(func.trim(Sale.status)) == "paid",
+                func.lower(func.trim(Sale.payment_method)) == "codi",
+                Sale.created_at >= day_start,
+                Sale.created_at < day_end,
+            )
+        )
+        return int(total or 0)
+
+    # Match Supervisar's business-local daily window for CoDi only.
     pending_codi = (
         await db.execute(
             select(
@@ -155,8 +176,12 @@ async def compute_expected_cents(
                 func.coalesce(func.sum(Sale.total_cents), 0),
             ).where(
                 Sale.day_session_id == session.id,
-                Sale.payment_method == "codi",
-                func.lower(Sale.status).in_(("pending", "por_conciliar", "unreconciled")),
+                func.lower(func.trim(Sale.payment_method)) == "codi",
+                func.lower(func.trim(Sale.status)).in_(
+                    ("pending", "por_conciliar", "unreconciled")
+                ),
+                Sale.created_at >= day_start,
+                Sale.created_at < day_end,
             )
         )
     ).one()
@@ -164,14 +189,6 @@ async def compute_expected_cents(
     full_movement = await _session_cash_movement(
         db, session, window_end=window_end
     )
-
-    business = await db.scalar(
-        select(Business).where(Business.id == session.business_id)
-    )
-    tz_name = business.timezone if business is not None else None
-    day_start, day_end = date_window(tz_name, local_day(tz_name))
-    day_start = ensure_aware_utc(day_start)
-    day_end = ensure_aware_utc(day_end)
 
     today_cash = await _session_cash_movement(
         db,
@@ -185,7 +202,7 @@ async def compute_expected_cents(
 
     return ExpectedCents(
         cash=session.opening_cash_cents + full_movement,
-        codi=await _paid_total("codi"),
+        codi=await _paid_codi_today(),
         card=await _paid_total("card"),
         por_conciliar_cents=int(pending_codi[1]),
         por_conciliar_count=int(pending_codi[0]),
