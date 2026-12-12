@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { formatEmployeeCodeInput, isEmployeeCodeShape } from "./employeeCode.ts";
+import { employeeInviteMessage, formatEmployeeCodeInput, isEmployeeCodeShape } from "./employeeCode.ts";
 
 test("formatEmployeeCodeInput mayúsculas y limpia", () => {
   assert.equal(formatEmployeeCodeInput("mesa-juan-ab12"), "MESA-JUAN-AB12");
@@ -15,4 +15,11 @@ test("isEmployeeCodeShape", () => {
   assert.equal(isEmployeeCodeShape("JUAN-AB12"), false);
   assert.equal(isEmployeeCodeShape("MESA-JUAN-ABC"), false);
   assert.equal(isEmployeeCodeShape("MESA-J-AB12"), false);
+});
+
+test("employeeInviteMessage includes the real code, fixed URL, and employee instruction", () => {
+  assert.equal(
+    employeeInviteMessage("Lupita", "MESA-LUPITA-A1B2"),
+    "Hola Lupita, tu código MESA es MESA-LUPITA-A1B2. Entra a https://mesacodiclean-web.vercel.app y toca «Soy empleado».",
+  );
 });

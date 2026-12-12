@@ -6,7 +6,7 @@ import { ApiError, mesa, setTokens } from "@/api/client";
 import { useSession } from "@/auth/session";
 import { pickCompressedSquarePhoto } from "@/logic/image";
 import { normalizeMxPhone } from "@/logic/money";
-import { validateNewPassword } from "@/logic/passwordRules";
+import { MIN_PASSWORD_LENGTH, validateNewPassword } from "@/logic/passwordRules";
 import { rules } from "@/logic/rules";
 import { PasswordField } from "@/ui/PasswordField";
 import { ActionButton, Avatar, BackButton, Banner, Field, Screen, Title, font } from "@/ui/ui";
@@ -182,23 +182,24 @@ export default function RegisterScreen() {
         ) : null}
         {step === 0 ? (
           <>
-            <Field label="Nombre" value={draft.ownerName} onChangeText={(ownerName) => patch({ ownerName })} />
-            <Field label="Correo" autoCapitalize="none" keyboardType="email-address" value={draft.email} onChangeText={(email) => patch({ email })} />
+            <Field label="Nombre*" value={draft.ownerName} onChangeText={(ownerName) => patch({ ownerName })} />
+            <Field label="Correo*" autoCapitalize="none" keyboardType="email-address" value={draft.email} onChangeText={(email) => patch({ email })} />
             <PasswordField
-              label="Contraseña"
+              label="Contraseña*"
               textContentType="newPassword"
               autoComplete="new-password"
               value={draft.password}
               onChangeText={(password) => patch({ password })}
             />
             <PasswordField
-              label="Confirmar contraseña"
+              label="Confirmar contraseña*"
               textContentType="newPassword"
               autoComplete="new-password"
               value={draft.confirmPassword}
               onChangeText={(confirmPassword) => patch({ confirmPassword })}
             />
-            <Field label="Teléfono" keyboardType="phone-pad" value={draft.phone} onChangeText={(phone) => patch({ phone })} />
+            <Banner text={`Mínimo ${MIN_PASSWORD_LENGTH} caracteres; las contraseñas deben coincidir.`} />
+            <Field label="Teléfono*" keyboardType="phone-pad" value={draft.phone} onChangeText={(phone) => patch({ phone })} />
             <ActionButton label="Continuar" onPress={next} />
           </>
         ) : null}
@@ -213,7 +214,7 @@ export default function RegisterScreen() {
               <Text style={{ fontFamily: font.medium, color: rules.muted, fontSize: 13 }}>Foto (opcional)</Text>
               <ActionButton tone="outline" label={draft.photoUrl ? "Cambiar foto" : "Agregar foto"} onPress={pickPhoto} />
             </View>
-            <Field label="Nombre del negocio" value={draft.businessName} onChangeText={(businessName) => patch({ businessName })} />
+            <Field label="Nombre del negocio*" value={draft.businessName} onChangeText={(businessName) => patch({ businessName })} />
             <View style={{ flexDirection: "row", gap: 10 }}>
               {(["solo", "colaborativo"] as const).map((mode) => {
                 const on = draft.mode === mode;
@@ -246,7 +247,7 @@ export default function RegisterScreen() {
         ) : null}
         {step === 2 ? (
           <>
-            <Field label="Nombre del puesto" value={draft.stallName} onChangeText={(stallName) => patch({ stallName })} />
+            <Field label="Nombre del puesto*" value={draft.stallName} onChangeText={(stallName) => patch({ stallName })} />
             <Field label="Calle" optional value={draft.street} onChangeText={(street) => patch({ street })} />
             <Field label="Colonia" optional value={draft.colony} onChangeText={(colony) => patch({ colony })} />
             <Field label="Municipio" optional value={draft.municipality} onChangeText={(municipality) => patch({ municipality })} />

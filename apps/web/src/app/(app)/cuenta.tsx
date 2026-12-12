@@ -569,9 +569,12 @@ export default function AccountScreen() {
                     : "WhatsApp sin configurar en este teléfono"}
               </Text>
               <ActionButton
-                label="Asistente WhatsApp"
+                label="Clara — Asistente WhatsApp"
                 onPress={() => router.push("/whatsapp" as Href)}
               />
+              <Text style={[typography.caption, { color: color.muted }]}>
+                Mensajes con 1 clic y confirmación manual. Envío automático próximamente.
+              </Text>
               {notes.length > 0 ? (
                 <View style={{ gap: space[8] }}>
                   <Text style={typography.caption}>Buzón</Text>

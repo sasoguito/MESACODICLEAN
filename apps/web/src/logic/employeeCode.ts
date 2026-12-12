@@ -15,3 +15,7 @@ export function formatEmployeeCodeInput(raw: string): string {
 export function isEmployeeCodeShape(code: string): boolean {
   return CODE_RE.test(code.trim().toUpperCase());
 }
+
+export function employeeInviteMessage(name: string, code: string): string {
+  return `Hola ${name}, tu código MESA es ${code}. Entra a https://mesacodiclean-web.vercel.app y toca «Soy empleado».`;
+}

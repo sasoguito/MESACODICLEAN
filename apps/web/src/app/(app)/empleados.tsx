@@ -17,6 +17,7 @@ import { hapticError, hapticSuccess } from "@/logic/haptics";
 import { pickCompressedSquarePhoto } from "@/logic/image";
 import { maskEmployeeCode } from "@/logic/maskSecret";
 import { normalizeMxPhone } from "@/logic/money";
+import { employeeInviteMessage } from "@/logic/employeeCode";
 import { waMeUrl } from "@/logic/whatsappPrefs";
 import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState } from "@/ui/ErrorState";
@@ -331,12 +332,8 @@ export default function EmployeesScreen() {
 
   async function shareInvite(employee: EmployeeOut) {
     const digits = employee.phone.replace(/\D/g, "").slice(-10);
-    const lines = [
-      `Hola ${employee.nickname}, tu código MESA es ${employee.code}.`,
-      employee.invite_url ? `Enlace de invitación: ${employee.invite_url}` : null,
-      "Entras directo a Vender.",
-    ].filter(Boolean);
-    await Linking.openURL(waMeUrl(digits, lines.join("\n")));
+    const message = employeeInviteMessage(employee.nickname || employee.full_name, employee.code);
+    await Linking.openURL(waMeUrl(digits, message));
   }
 
   return (
@@ -528,9 +525,9 @@ export default function EmployeesScreen() {
             onPress={() => void pickPhoto()}
           />
         </View>
-        <Field label="Nombre" value={name} onChangeText={setName} />
-        <Field label="Apodo" value={nickname} onChangeText={setNickname} />
-        <Field label="Teléfono" keyboardType="phone-pad" value={phone} onChangeText={setPhone} />
+        <Field label="Nombre*" value={name} onChangeText={setName} />
+        <Field label="Apodo*" value={nickname} onChangeText={setNickname} />
+        <Field label="Teléfono*" keyboardType="phone-pad" value={phone} onChangeText={setPhone} />
         <Text style={[typography.label, { marginTop: space[4] }]}>Permisos</Text>
         <PermissionSwitch label="Vende" value={canSellFlag} onValueChange={setCanSellFlag} />
         <PermissionSwitch label="Merma" value={canWaste} onValueChange={setCanWaste} />
@@ -602,10 +599,10 @@ export default function EmployeesScreen() {
             </View>
           </View>
         ) : null}
-        <Field label="Nombre" value={editName} onChangeText={setEditName} />
-        <Field label="Apodo" value={editNickname} onChangeText={setEditNickname} />
+        <Field label="Nombre*" value={editName} onChangeText={setEditName} />
+        <Field label="Apodo*" value={editNickname} onChangeText={setEditNickname} />
         <Field
-          label="Teléfono"
+          label="Teléfono*"
           keyboardType="phone-pad"
           value={editPhone}
           onChangeText={setEditPhone}
