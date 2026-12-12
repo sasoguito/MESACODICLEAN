@@ -18,6 +18,7 @@ import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
 import { isDayOpen } from "@/logic/money";
 import { codiReadiness, PEY_PENDING_CLABE_BANNER, peyPhaseSummary } from "@/logic/codiReadiness";
 import { refreshClabeThenOnboarding } from "@/logic/peyRefresh";
+import { maskEmployeeCode } from "@/logic/maskSecret";
 import { canChangeMode } from "@/logic/modeRules";
 import { dedupeNotifications } from "@/logic/notificationsDedupe";
 import { validateStallForm } from "@/logic/stallForm";
@@ -87,6 +88,7 @@ export default function AccountScreen() {
   const [stallFormError, setStallFormError] = useState("");
   const [savingStall, setSavingStall] = useState(false);
   const [peyLoadError, setPeyLoadError] = useState(false);
+  const [employeeCodeVisible, setEmployeeCodeVisible] = useState(false);
 
   const load = useCallback(() => {
     if (!profile || profile.user.role !== "owner") return undefined;
@@ -589,7 +591,20 @@ export default function AccountScreen() {
           </>
         ) : (
           <Section title="Negocio">
-            <Banner text={`Código ${profile.employee?.code ?? ""}. Tu puesto está en Vender.`} />
+            <Banner
+              text={`Código ${
+                employeeCodeVisible
+                  ? profile.employee?.code ?? ""
+                  : maskEmployeeCode(profile.employee?.code ?? "")
+              }. Tu puesto está en Vender.`}
+            />
+            {profile.employee?.code ? (
+              <ActionButton
+                tone="outline"
+                label={employeeCodeVisible ? "Ocultar código" : "Mostrar código"}
+                onPress={() => setEmployeeCodeVisible((current) => !current)}
+              />
+            ) : null}
           </Section>
         )}
 

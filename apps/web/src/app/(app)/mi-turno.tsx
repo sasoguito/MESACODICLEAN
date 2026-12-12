@@ -1,11 +1,12 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Linking, ScrollView, Text } from "react-native";
+import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
 import type { AttendanceOut } from "@/api/types";
 import { useSession } from "@/auth/session";
 import { formatDayLabel } from "@/logic/dayLabel";
+import { maskEmployeeCode } from "@/logic/maskSecret";
 import { mxYmd } from "@/logic/salesPeriod";
 import { rules } from "@/logic/rules";
 import { Toast } from "@/ui/Toast";
@@ -17,6 +18,7 @@ export default function MyShiftScreen() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [coverageUrl, setCoverageUrl] = useState<string | null>(null);
+  const [codeVisible, setCodeVisible] = useState(false);
 
   const load = useCallback(() => {
     let alive = true;
@@ -86,7 +88,26 @@ export default function MyShiftScreen() {
     <Screen>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
         <Title>Mi Turno</Title>
-        <Muted>{`${profile?.employee?.full_name ?? "Empleado"} · código ${profile?.employee?.code ?? ""}`}</Muted>
+        <View style={{ gap: 4 }}>
+          <Muted>
+            {`${profile?.employee?.full_name ?? "Empleado"} · código ${
+              codeVisible
+                ? profile?.employee?.code ?? ""
+                : maskEmployeeCode(profile?.employee?.code ?? "")
+            }`}
+          </Muted>
+          {profile?.employee?.code ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={codeVisible ? "Ocultar código" : "Mostrar código"}
+              onPress={() => setCodeVisible((current) => !current)}
+              style={{ minHeight: 44, justifyContent: "center" }}>
+              <Text style={{ fontFamily: font.semibold, color: rules.ink }}>
+                {codeVisible ? "Ocultar código" : "Mostrar código"}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
         {profile?.user.role === "employee" ? (
           <Muted>El día lo cierra el dueño en Ventas › Corte.</Muted>
         ) : null}
