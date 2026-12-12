@@ -447,8 +447,14 @@ export const mesa = {
       return list.find((item) => item.id === created.id) ?? created;
     });
   },
-  payCredit(id: string) {
-    return api<CreditOut>(`/api/v1/credits/${id}/pay`, "POST").then(async (paid) => {
+  payCredit(
+    id: string,
+    body: { payment_method?: "cash" | "codi"; idempotency_key?: string } = {},
+  ) {
+    return api<CreditOut>(`/api/v1/credits/${id}/pay`, "POST", {
+      payment_method: body.payment_method ?? "cash",
+      ...(body.idempotency_key ? { idempotency_key: body.idempotency_key } : {}),
+    }).then(async (paid) => {
       const list = await api<CreditOut[]>("/api/v1/credits");
       return list.find((item) => item.id === paid.id) ?? paid;
     });

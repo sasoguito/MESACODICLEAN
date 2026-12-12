@@ -95,10 +95,13 @@ export default function CreditsScreen() {
     }
   }
 
-  async function pay(id: string) {
+  async function pay(id: string, paymentMethod: "cash" | "codi" = "cash") {
     setError("");
     try {
-      const paid = await mesa.payCredit(id);
+      const paid = await mesa.payCredit(id, {
+        payment_method: paymentMethod,
+        idempotency_key: `pay-${id}-${paymentMethod}`,
+      });
       setCredits(await mesa.credits());
       setNotice(`${paid.customer_name} quedó saldado.`);
       void hapticSuccess();
@@ -129,7 +132,10 @@ export default function CreditsScreen() {
                 </Text>
                 <Muted>{`${formatCents(credit.amount_cents)} · vence ${credit.due_date} · ${credit.status}`}</Muted>
                 {credit.status === "pending" ? (
-                  <ActionButton tone="outline" label="Marcar pagado" onPress={() => pay(credit.id)} />
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[8] }}>
+                    <ActionButton label="Cobrar efectivo" onPress={() => pay(credit.id, "cash")} />
+                    <ActionButton tone="outline" label="Cobrar CoDi" onPress={() => pay(credit.id, "codi")} />
+                  </View>
                 ) : null}
               </Card>
             ))

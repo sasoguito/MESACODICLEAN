@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,7 +9,7 @@ from app.api.deps import Principal, get_current_principal, require_owner
 from app.api.v1.access import get_stall_or_404
 from app.core.db import get_db
 from app.models.credit import Credit
-from app.schemas.credit import CreditCreateRequest, CreditOut
+from app.schemas.credit import CreditCreateRequest, CreditOut, CreditPayRequest
 
 router = APIRouter()
 
@@ -26,6 +26,7 @@ async def create_credit(
         business_id=principal.business_id,
         stall_id=payload.stall_id,
         customer_name=payload.customer_name,
+        customer_phone=payload.customer_phone,
         amount_cents=payload.amount_cents,
         due_date=payload.due_date,
         note=payload.note,
@@ -54,9 +55,11 @@ async def list_credits(
 @router.post("/{credit_id}/pay", response_model=CreditOut)
 async def mark_credit_paid(
     credit_id: uuid.UUID,
+    payload: CreditPayRequest = Body(default_factory=CreditPayRequest),
     principal: Principal = Depends(require_owner),
     db: AsyncSession = Depends(get_db),
 ) -> CreditOut:
+    body = payload
     credit = await db.get(Credit, credit_id)
     if credit is None or credit.business_id != principal.business_id:
         raise HTTPException(
@@ -64,8 +67,21 @@ async def mark_credit_paid(
             detail="FIADO_NO_ENCONTRADO",
         )
     if credit.status == "paid":
+        if (
+            body.idempotency_key is not None
+            and credit.pay_idempotency_key is not None
+            and body.idempotency_key != credit.pay_idempotency_key
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="IDEMPOTENCIA_CONFLICTO",
+            )
         return CreditOut.model_validate(credit)
+
     credit.status = "paid"
     credit.paid_at = datetime.now(UTC)
+    credit.collected_payment_method = body.payment_method
+    if body.idempotency_key is not None:
+        credit.pay_idempotency_key = body.idempotency_key
     await db.commit()
     return CreditOut.model_validate(credit)

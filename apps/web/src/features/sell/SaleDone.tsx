@@ -6,7 +6,20 @@ import { ActionButton } from "@/ui/ui";
 import { Money } from "@/ui/Money";
 import { color, fontFamily, radius, space, type as typography } from "@/ui/theme";
 
-export function SaleDone({ sale, onNewSale }: { sale: SaleOut; onNewSale: () => void }) {
+export function SaleDone({
+  sale,
+  creditCustomerName,
+  onNewSale,
+}: {
+  sale: SaleOut;
+  creditCustomerName?: string | null;
+  onNewSale: () => void;
+}) {
+  const isCredit = sale.payment_method === "credit" || Boolean(creditCustomerName);
+  const title = isCredit
+    ? `Fiado a ${creditCustomerName?.trim() || "cliente"}`
+    : "Cobro listo";
+
   return (
     <View
       style={{
@@ -21,7 +34,7 @@ export function SaleDone({ sale, onNewSale }: { sale: SaleOut; onNewSale: () => 
         gap: space[16],
       }}>
       <View
-        accessibilityLabel="Cobro listo"
+        accessibilityLabel={title}
         style={{
           width: 64,
           height: 64,
@@ -32,10 +45,10 @@ export function SaleDone({ sale, onNewSale }: { sale: SaleOut; onNewSale: () => 
         }}>
         <Text style={{ fontFamily: fontFamily.bold, fontSize: 32, color: color.ok }}>✓</Text>
       </View>
-      <Text style={[typography.h2, { color: color.ok }]}>Cobro listo</Text>
+      <Text style={[typography.h2, { color: color.ok }]}>{title}</Text>
       <Text style={[typography.body, { color: color.muted }]}>{sale.folio}</Text>
       <Money cents={sale.total_cents} size="display" />
-      {sale.change_cents > 0 ? (
+      {!isCredit && sale.change_cents > 0 ? (
         <Text
           accessibilityLabel={`Cambio ${formatCents(sale.change_cents)}`}
           style={[typography.display, typography.money, { color: color.ok }]}>

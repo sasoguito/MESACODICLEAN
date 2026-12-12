@@ -76,6 +76,7 @@ export default function SellScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [creditCustomerName, setCreditCustomerName] = useState<string | null>(null);
   const [qtyProduct, setQtyProduct] = useState<ProductOut | null>(null);
   const [report, setReport] = useState<ReportSummaryOut | null>(null);
   const [stockByProduct, setStockByProduct] = useState<Record<string, number>>({});
@@ -322,11 +323,13 @@ export default function SellScreen() {
     if (!stallId) return flow.setError("No hay puesto.");
     const draftKey = flow.state.draftKey;
     if (!draftKey) return flow.setError("El carrito no tiene clave de cobro.");
+    setCreditCustomerName(null);
     const payload: SaleCreateRequest = {
       stall_id: stallId,
       day_session_id: session && isDayOpen(session) ? session.id : "pending",
       items: flow.state.cart.map((line) => ({ product_id: line.product.id, quantity: line.quantity })),
       amount_received_cents: amount,
+      payment_method: "cash",
       idempotency_key: cashIdempotencyKey(draftKey),
       client_created_at: new Date().toISOString(),
       offline: false,
@@ -380,6 +383,57 @@ export default function SellScreen() {
         void loadStock(stallId);
       } else {
         flow.setError(err instanceof ApiError ? err.message : "No se pudo cobrar.");
+      }
+      void hapticError();
+    }
+  }
+
+  async function chargeCredit(input: {
+    customer_name: string;
+    due_date: string;
+    customer_phone?: string;
+  }) {
+    if (!stallId) return flow.setError("No hay puesto.");
+    const draftKey = flow.state.draftKey;
+    if (!draftKey) return flow.setError("El carrito no tiene clave de cobro.");
+    const payload: SaleCreateRequest = {
+      stall_id: stallId,
+      day_session_id: session && isDayOpen(session) ? session.id : "pending",
+      items: flow.state.cart.map((line) => ({ product_id: line.product.id, quantity: line.quantity })),
+      amount_received_cents: 0,
+      payment_method: "credit",
+      credit: {
+        customer_name: input.customer_name,
+        due_date: input.due_date,
+        customer_phone: input.customer_phone ?? null,
+      },
+      idempotency_key: `${cashIdempotencyKey(draftKey)}-credit`,
+      client_created_at: new Date().toISOString(),
+      offline: false,
+    };
+    try {
+      const day = await ensureSession();
+      payload.day_session_id = day.id;
+      const soldLines = cartStockLines();
+      const sale = await mesa.createSale(payload);
+      setCreditCustomerName(input.customer_name);
+      flow.paid(sale);
+      refreshStockAfterSale(soldLines);
+      void hapticSuccess();
+      setNotice(`Fiado a ${input.customer_name} · ${sale.folio}.`);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        flow.setError(
+          chargeFailureMessage({
+            role: profile?.user.role ?? "employee",
+            chargeKind: "cash",
+            status: err.status,
+            code: err.code,
+          }),
+        );
+        void loadStock(stallId);
+      } else {
+        flow.setError(err instanceof ApiError ? err.message : "No se pudo anotar el fiado.");
       }
       void hapticError();
     }
@@ -669,8 +723,10 @@ export default function SellScreen() {
       {phase.kind === "done" ? (
         <SaleDone
           sale={phase.sale}
+          creditCustomerName={creditCustomerName}
           onNewSale={() => {
             setCheckoutOpen(false);
+            setCreditCustomerName(null);
             flow.reset();
           }}
         />
@@ -717,6 +773,7 @@ export default function SellScreen() {
               onChangeReceived={(value) => flow.openCash(value)}
               onChargeCash={chargeCash}
               onChargeCodi={chargeCodi}
+              onChargeCredit={chargeCredit}
               onBack={() => setCheckoutOpen(false)}
               codiBlockNonce={codiBlockNonce}
             />

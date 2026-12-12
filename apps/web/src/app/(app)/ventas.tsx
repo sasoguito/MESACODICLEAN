@@ -198,6 +198,10 @@ export default function SalesScreen() {
   const countedCents = pesosToCents(counted);
   const expectedCash = cutPreview?.expected_cash_cents ?? cutSummary?.sales.cash_cents ?? 0;
   const expectedCodi = cutPreview?.expected_codi_cents ?? cutSummary?.sales.codi_cents ?? 0;
+  const pendingCreditsCents = useMemo(
+    () => credits.reduce((sum, credit) => sum + (credit.status === "pending" ? credit.amount_cents : 0), 0),
+    [credits],
+  );
   const differenceCents = countedCents === null ? null : countedCents - expectedCash;
 
   async function createCredit() {
@@ -222,12 +226,22 @@ export default function SalesScreen() {
     }
   }
 
-  async function pay(id: string) {
+  async function pay(id: string, paymentMethod: "cash" | "codi" = "cash") {
     setError("");
     try {
-      const paid = await mesa.payCredit(id);
+      const paid = await mesa.payCredit(id, {
+        payment_method: paymentMethod,
+        idempotency_key: `pay-${id}-${paymentMethod}`,
+      });
       setCredits(await mesa.credits());
       setNotice(`${paid.customer_name} quedó en ${paid.status}.`);
+      if (stallId) {
+        const sessions = await mesa.sessions(stallId).catch(() => []);
+        const open = sessions.find(isDayOpen);
+        if (open) {
+          setCutPreview(await mesa.cashCutPreview(open.id).catch(() => cutPreview));
+        }
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo marcar el pago.");
     }
@@ -396,6 +410,7 @@ export default function SalesScreen() {
             ) : (
               sales.map((sale) => {
                 const pending = isPorConciliar(sale);
+                const isCredit = sale.payment_method === "credit";
                 const icon = paymentMethodIcon(sale.payment_method);
                 const methodLabel = paymentMethodLabel(sale.payment_method);
                 return (
@@ -421,7 +436,10 @@ export default function SalesScreen() {
                       <Ionicons name={icon} size={20} color={color.ink} />
                     </View>
                     <View style={{ flex: 1, gap: 2 }}>
-                      <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>{sale.folio}</Text>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: space[8] }}>
+                        <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>{sale.folio}</Text>
+                        {isCredit ? <Pill label="Fiado" tone="warn" /> : null}
+                      </View>
                       <Text style={[typography.caption, { color: color.muted }]}>
                         {methodLabel} · {formatSaleTime(sale.created_at)}
                       </Text>
@@ -455,7 +473,10 @@ export default function SalesScreen() {
                   {formatCents(credit.amount_cents)} · {credit.status} · {credit.due_date}
                 </Text>
                 {credit.status !== "paid" ? (
-                  <ActionButton label="Marcar pagado" onPress={() => pay(credit.id)} />
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[8] }}>
+                    <ActionButton label="Cobrar efectivo" onPress={() => pay(credit.id, "cash")} />
+                    <ActionButton tone="outline" label="Cobrar CoDi" onPress={() => pay(credit.id, "codi")} />
+                  </View>
                 ) : null}
               </Card>
             ))}
@@ -531,6 +552,13 @@ export default function SalesScreen() {
                   <Text style={typography.caption}>CoDi (no se cuenta en caja)</Text>
                   <Money cents={expectedCodi} size="h2" />
                 </View>
+              </View>
+              <View style={{ marginTop: space[12], gap: 2 }}>
+                <Text style={typography.caption}>Fiados por cobrar</Text>
+                <Money cents={pendingCreditsCents} size="h2" />
+                <Text style={[typography.caption, { color: color.muted }]}>
+                  No se suma al efectivo esperado hasta cobrarlos
+                </Text>
               </View>
             </Card>
 

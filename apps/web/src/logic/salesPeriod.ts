@@ -91,18 +91,22 @@ export function isPorConciliar(sale: { status: string; payment_method?: string }
 
 export function paymentMethodIcon(
   method: string,
-): "cash-outline" | "qr-code-outline" | "card-outline" | "ellipse-outline" {
+): "cash-outline" | "qr-code-outline" | "card-outline" | "book-outline" | "ellipse-outline" {
   const value = method.trim().toLowerCase();
   if (value.includes("cash") || value.includes("efectivo")) return "cash-outline";
   if (value.includes("codi") || value.includes("qr")) return "qr-code-outline";
   if (value.includes("card") || value.includes("tarjeta")) return "card-outline";
+  if (value.includes("credit") || value.includes("fiado")) return "book-outline";
   return "ellipse-outline";
 }
 
-export function paymentMethodLabel(method: string): "Efectivo" | "CoDi" | "Tarjeta" | "Otro" {
+export function paymentMethodLabel(
+  method: string,
+): "Efectivo" | "CoDi" | "Tarjeta" | "Fiado" | "Otro" {
   const value = method.trim().toLowerCase();
   if (value.includes("cash") || value.includes("efectivo")) return "Efectivo";
   if (value.includes("codi") || value.includes("qr")) return "CoDi";
   if (value.includes("card") || value.includes("tarjeta")) return "Tarjeta";
+  if (value.includes("credit") || value.includes("fiado")) return "Fiado";
   return "Otro";
 }

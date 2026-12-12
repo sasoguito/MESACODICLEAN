@@ -124,12 +124,21 @@ export type SaleItemRequest = {
   quantity: number;
 };
 
+export type CreditSaleDetails = {
+  customer_name: string;
+  due_date: string;
+  note?: string | null;
+  customer_phone?: string | null;
+};
+
 export type SaleCreateRequest = {
   stall_id: string;
   day_session_id: string;
   items: SaleItemRequest[];
   amount_received_cents: number;
   idempotency_key: string;
+  payment_method?: "cash" | "codi" | "credit";
+  credit?: CreditSaleDetails | null;
   client_created_at?: string | null;
   offline?: boolean;
 };
@@ -148,10 +157,14 @@ export type SaleSyncResponse = {
 export type CreditOut = {
   id: string;
   customer_name: string;
+  customer_phone?: string | null;
   amount_cents: number;
   due_date: string;
   status: "pending" | "paid" | string;
   note: string | null;
+  sale_id?: string | null;
+  collected_payment_method?: "cash" | "codi" | string | null;
+  paid_at?: string | null;
 };
 
 export type ExpenseOut = {

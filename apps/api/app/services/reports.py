@@ -507,7 +507,12 @@ async def build_daily_report(
     return summary, rows
 
 
-_METHOD_LABELS = {"cash": "efectivo", "codi": "CoDi", "card": "tarjeta"}
+_METHOD_LABELS = {
+    "cash": "efectivo",
+    "codi": "CoDi",
+    "card": "tarjeta",
+    "credit": "fiado",
+}
 _STATUS_LABELS = {
     "pending": "pendiente",
     "paid": "pagada",

@@ -39,7 +39,7 @@ class Sale(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             name="status_valid",
         ),
         CheckConstraint(
-            "payment_method IN ('cash', 'codi', 'card')",
+            "payment_method IN ('cash', 'codi', 'card', 'credit')",
             name="payment_method_valid",
         ),
         CheckConstraint("folio_number >= 1", name="folio_number_positive"),
@@ -49,10 +49,14 @@ class Sale(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "amount_received_cents >= 0",
             name="received_non_negative",
         ),
-        CheckConstraint("change_cents >= 0", name="change_non_negative"),
         CheckConstraint(
-            "change_cents = amount_received_cents - total_cents",
-            name="change_consistent",
+            "("
+            "payment_method = 'credit' AND amount_received_cents = 0 AND change_cents = 0"
+            ") OR ("
+            "payment_method != 'credit' AND change_cents >= 0 "
+            "AND change_cents = amount_received_cents - total_cents"
+            ")",
+            name="change_rules",
         ),
         CheckConstraint(
             "total_cents = subtotal_cents",
