@@ -6,10 +6,12 @@ import { Image, Linking, Pressable, ScrollView, Text, View } from "react-native"
 
 import { ApiError, mesa } from "@/api/client";
 import type { PaymentIntentOut, PeyOnboardingStatus } from "@/api/types";
+import { useSession } from "@/auth/session";
 import { PagoConfirmadoCard } from "@/features/sell/PagoConfirmadoCard";
 import { isIntentPaid } from "@/features/sell/codiStatus";
 import { maskWebhookUrl } from "@/logic/maskSecret";
 import { refreshClabeThenOnboarding } from "@/logic/peyRefresh";
+import { Sheet } from "@/ui/Sheet";
 import { SkeletonList } from "@/ui/SkeletonList";
 import { Toast } from "@/ui/Toast";
 import { WizardProgress } from "@/ui/WizardProgress";
@@ -21,6 +23,11 @@ const TOTAL_STEPS = 5;
 const TEST_NO_SALE_COPY =
   "La prueba de $0.01 solo valida tu conexión y no genera venta. Los cobros CoDi hechos desde Vender sí aparecen en Ventas y Corte.";
 
+const CONFIRM_COPY =
+  "Esto puede redirigir los cobros CoDi a otra cuenta. ¿Confirmas?";
+
+type PendingSave = "api_key" | "clabe" | "webhook";
+
 function stepFromOnboarding(next: PeyOnboardingStatus): number {
   if (next.state === "vinculado") return TOTAL_STEPS - 1;
   const current = next.steps.findIndex((item) => item.status === "current");
@@ -31,6 +38,9 @@ function stepFromOnboarding(next: PeyOnboardingStatus): number {
 }
 
 export default function PeyWizardScreen() {
+  const { profile } = useSession();
+  const isOwner = profile?.user.role === "owner";
+
   const [status, setStatus] = useState<PeyOnboardingStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [step, setStep] = useState(0);
@@ -44,6 +54,9 @@ export default function PeyWizardScreen() {
   const [intent, setIntent] = useState<PaymentIntentOut | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [pendingSave, setPendingSave] = useState<PendingSave | null>(null);
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const applyStatus = useCallback((next: PeyOnboardingStatus) => {
     setStatus(next);
@@ -89,47 +102,73 @@ export default function PeyWizardScreen() {
     return next;
   }
 
-  async function saveKey() {
-    if (apiKey.trim().length < 8) return setError("La API key necesita al menos 8 caracteres.");
+  function openConfirm(kind: PendingSave) {
     setError("");
-    try {
-      await mesa.savePeyKey(apiKey.trim());
-      setApiKey("");
-      setNotice("API key guardada.");
-      await refreshStatus();
-      setStep(1);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudo guardar la API key.");
+    if (kind === "api_key" && apiKey.trim().length < 8) {
+      setError("La API key necesita al menos 8 caracteres.");
+      return;
     }
+    if (kind === "clabe") {
+      const digits = clabe.replace(/\D/g, "");
+      if (alias.trim().length < 2 || holder.trim().length < 2 || digits.length !== 18) {
+        setError("Alias, titular y CLABE de 18 dígitos.");
+        return;
+      }
+    }
+    if (kind === "webhook" && webhookSecret.trim().length < 8) {
+      setError("El secreto del webhook necesita 8+ caracteres.");
+      return;
+    }
+    setConfirmPassword("");
+    setPendingSave(kind);
   }
 
-  async function saveBank() {
-    const digits = clabe.replace(/\D/g, "");
-    if (alias.trim().length < 2 || holder.trim().length < 2 || digits.length !== 18) {
-      return setError("Alias, titular y CLABE de 18 dígitos.");
-    }
-    setError("");
-    try {
-      await mesa.saveClabe({ alias: alias.trim(), name: holder.trim(), clabe: digits, entity });
-      setNotice("CLABE guardada. MESA no toca el dinero.");
-      await refreshStatus();
-      setStep(2);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudo guardar la CLABE.");
-    }
+  function closeConfirm() {
+    if (confirmBusy) return;
+    setPendingSave(null);
+    setConfirmPassword("");
   }
 
-  async function saveWebhook() {
-    if (webhookSecret.trim().length < 8) return setError("El secreto del webhook necesita 8+ caracteres.");
+  async function confirmSave() {
+    if (!pendingSave) return;
+    if (!confirmPassword.trim()) {
+      setError("Escribe tu contraseña actual.");
+      return;
+    }
+    setConfirmBusy(true);
     setError("");
     try {
-      await mesa.saveWebhookSecret(webhookSecret.trim());
-      setWebhookSecret("");
-      setNotice("Webhook configurado.");
-      await refreshStatus();
-      setStep(3);
+      if (pendingSave === "api_key") {
+        await mesa.savePeyKey(apiKey.trim(), confirmPassword);
+        setApiKey("");
+        setNotice("API key guardada.");
+        await refreshStatus();
+        setStep(1);
+      } else if (pendingSave === "clabe") {
+        const digits = clabe.replace(/\D/g, "");
+        await mesa.saveClabe({
+          alias: alias.trim(),
+          name: holder.trim(),
+          clabe: digits,
+          entity,
+          current_password: confirmPassword,
+        });
+        setNotice("CLABE guardada. MESA no toca el dinero.");
+        await refreshStatus();
+        setStep(2);
+      } else {
+        await mesa.saveWebhookSecret(webhookSecret.trim(), confirmPassword);
+        setWebhookSecret("");
+        setNotice("Webhook configurado.");
+        await refreshStatus();
+        setStep(3);
+      }
+      setPendingSave(null);
+      setConfirmPassword("");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudo guardar el webhook.");
+      setError(err instanceof ApiError ? err.message : "No se pudo guardar.");
+    } finally {
+      setConfirmBusy(false);
     }
   }
 
@@ -195,6 +234,10 @@ export default function PeyWizardScreen() {
         <BackButton onPress={goBack} fallback="/cuenta" />
         <Title>Asistente Pey</Title>
 
+        {!isOwner ? (
+          <Banner text="Solo el dueño conecta Pey. Pídele que configure CoDi en Cuenta." />
+        ) : null}
+
         {loading ? (
           <SkeletonList count={5} accessibilityLabel="Cargando asistente Pey" />
         ) : (
@@ -207,13 +250,13 @@ export default function PeyWizardScreen() {
 
             {status?.message ? <Banner text={status.message} /> : null}
             {vinculado ? <Banner tone="ok" text={TEST_NO_SALE_COPY} /> : null}
-            {missingClabe && step >= 1 ? (
+            {isOwner && missingClabe && step >= 1 ? (
               <Banner
                 tone="error"
                 text="Falta la CLABE. Sin ella Pey no puede depositar los cobros CoDi en tu cuenta."
               />
             ) : null}
-            {missingWebhook && step >= 2 ? (
+            {isOwner && missingWebhook && step >= 2 ? (
               <Banner
                 tone="error"
                 text="Falta el secreto del webhook. Sin él no llega la confirmación automática de pago."
@@ -288,7 +331,7 @@ export default function PeyWizardScreen() {
               })}
             </View>
 
-            {step === 0 ? (
+            {isOwner && step === 0 ? (
               <View style={{ gap: space[12] }}>
                 <Pressable
                   accessibilityRole="link"
@@ -302,11 +345,11 @@ export default function PeyWizardScreen() {
                   </Text>
                 </Pressable>
                 <Field label="API key de Pey" autoCapitalize="none" value={apiKey} onChangeText={setApiKey} />
-                <ActionButton label="Guardar API key" onPress={saveKey} />
+                <ActionButton label="Guardar API key" onPress={() => openConfirm("api_key")} />
               </View>
             ) : null}
 
-            {step === 1 ? (
+            {isOwner && step === 1 ? (
               <View style={{ gap: space[12] }}>
                 <Pressable
                   accessibilityRole="link"
@@ -354,11 +397,11 @@ export default function PeyWizardScreen() {
                     </Pressable>
                   ))}
                 </View>
-                <ActionButton label="Guardar CLABE" onPress={saveBank} />
+                <ActionButton label="Guardar CLABE" onPress={() => openConfirm("clabe")} />
               </View>
             ) : null}
 
-            {step === 2 ? (
+            {isOwner && step === 2 ? (
               <View style={{ gap: space[12] }}>
                 {missingWebhook ? (
                   <Banner
@@ -407,18 +450,18 @@ export default function PeyWizardScreen() {
                   value={webhookSecret}
                   onChangeText={setWebhookSecret}
                 />
-                <ActionButton label="Guardar webhook" onPress={saveWebhook} />
+                <ActionButton label="Guardar webhook" onPress={() => openConfirm("webhook")} />
               </View>
             ) : null}
 
-            {step === 3 ? (
+            {isOwner && step === 3 ? (
               <View style={{ gap: space[12] }}>
                 <Banner text="Genera un cobro de $0.01 MXN para comprobar que Pey responde." />
                 <ActionButton tone="codi" label="Generar cobro de prueba $0.01" onPress={testPenny} />
               </View>
             ) : null}
 
-            {step === 4 ? (
+            {isOwner && step === 4 ? (
               <View style={{ gap: space[12] }}>
                 {intent ? (
                   intentPaid ? (
@@ -445,9 +488,43 @@ export default function PeyWizardScreen() {
                 ) : null}
               </View>
             ) : null}
+
+            {!isOwner && status ? (
+              <Banner
+                tone="ok"
+                text={
+                  vinculado
+                    ? "Pey ya está vinculado. Puedes cobrar CoDi desde Vender."
+                    : "Pey aún no está listo. El dueño debe terminarlo en este asistente."
+                }
+              />
+            ) : null}
           </>
         )}
       </ScrollView>
+
+      <Sheet
+        visible={pendingSave !== null}
+        onClose={closeConfirm}
+        title="Confirmar cambio"
+        accessibilityLabel="Confirmar cambio de integración Pey"
+        onEnter={() => void confirmSave()}>
+        <View style={{ gap: space[12] }}>
+          <Banner tone="error" text={CONFIRM_COPY} />
+          <Field
+            label="Contraseña actual"
+            secureTextEntry
+            autoCapitalize="none"
+            value={confirmPassword}
+            onChangeText={setConfirmPassword}
+          />
+          <ActionButton
+            label={confirmBusy ? "Guardando…" : "Confirmar"}
+            onPress={() => void confirmSave()}
+          />
+          <ActionButton tone="outline" label="Cancelar" onPress={closeConfirm} />
+        </View>
+      </Sheet>
     </Screen>
   );
 }

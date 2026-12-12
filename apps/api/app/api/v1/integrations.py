@@ -1,8 +1,11 @@
-from fastapi import APIRouter, Depends, Response, status
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import Principal, require_owner
 from app.core.db import get_db
+from app.core.security import verify_password
 from app.schemas.payment import PaymentIntentOut
 from app.schemas.pey import (
     PeyApiKeyRequest,
@@ -23,7 +26,28 @@ from app.services.payments import (
 from app.services.pey_client import PeyClient, get_pey_client
 from app.services.pey_onboarding import integration_out
 
+logger = logging.getLogger("mesa.pey")
 router = APIRouter()
+
+
+def _require_current_password(principal: Principal, current_password: str) -> None:
+    user = principal.user
+    if user.password_hash is None or not verify_password(
+        current_password, user.password_hash
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="INVALID_CREDENTIALS",
+        )
+
+
+def _log_integration_change(principal: Principal, field: str) -> None:
+    logger.info(
+        "pey_integration_change user_id=%s business_id=%s field=%s",
+        principal.user.id,
+        principal.business_id,
+        field,
+    )
 
 
 @router.get("/pey", response_model=PeyIntegrationOut)
@@ -42,7 +66,9 @@ async def put_pey_api_key(
     principal: Principal = Depends(require_owner),
     db: AsyncSession = Depends(get_db),
 ) -> PeyIntegrationOut:
+    _require_current_password(principal, payload.current_password)
     integration = await save_api_key(db, principal.business_id, payload.api_key)
+    _log_integration_change(principal, "api_key")
     return integration_out(principal.business_id, integration)
 
 
@@ -52,11 +78,13 @@ async def put_pey_webhook_secret(
     principal: Principal = Depends(require_owner),
     db: AsyncSession = Depends(get_db),
 ) -> PeyIntegrationOut:
+    _require_current_password(principal, payload.current_password)
     integration = await save_webhook_secret(
         db,
         principal.business_id,
         payload.webhook_secret,
     )
+    _log_integration_change(principal, "webhook_secret")
     return integration_out(principal.business_id, integration)
 
 
@@ -67,12 +95,14 @@ async def post_pey_bank_account(
     db: AsyncSession = Depends(get_db),
     client: PeyClient = Depends(get_pey_client),
 ) -> PeyIntegrationOut:
+    _require_current_password(principal, payload.current_password)
     integration = await register_bank_account(
         db,
         principal.business_id,
         payload,
         client,
     )
+    _log_integration_change(principal, "clabe")
     return integration_out(principal.business_id, integration)
 
 

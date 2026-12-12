@@ -26,6 +26,7 @@ from app.services.pey_client import (
     get_pey_client,
 )
 from tests.helpers import (
+    OWNER_TEST_PASSWORD,
     add_stock,
     auth_headers,
     create_employee,
@@ -256,7 +257,7 @@ async def _configure_pey(
     token = await _webhook_token(client, owner_token)
     response = await client.put(
         "/api/v1/integrations/pey/api-key",
-        json={"api_key": "pey_live_test_key_1234567890"},
+        json={"api_key": "pey_live_test_key_1234567890", "current_password": OWNER_TEST_PASSWORD},
         headers=auth_headers(owner_token),
     )
     assert response.status_code == 200, response.text
@@ -267,13 +268,14 @@ async def _configure_pey(
             "name": "Ramón Orraca Lascurain",
             "clabe": TEST_CLABE,
             "entity": "PERSON",
+            "current_password": OWNER_TEST_PASSWORD,
         },
         headers=auth_headers(owner_token),
     )
     assert response.status_code == 200, response.text
     response = await client.put(
         "/api/v1/integrations/pey/webhook-secret",
-        json={"webhook_secret": _webhook_secret()},
+        json={"webhook_secret": _webhook_secret(), "current_password": OWNER_TEST_PASSWORD},
         headers=auth_headers(owner_token),
     )
     assert response.status_code == 200, response.text
@@ -417,6 +419,7 @@ async def test_clabe_validation_masks_and_onboarding_states(
             "name": "Ramón Orraca Lascurain",
             "clabe": TEST_CLABE,
             "entity": "PERSON",
+            "current_password": OWNER_TEST_PASSWORD,
         },
         headers=auth_headers(token),
     )
@@ -426,7 +429,7 @@ async def test_clabe_validation_masks_and_onboarding_states(
     api_key = "pey_live_secret_abcdef1234567890"
     response = await client.put(
         "/api/v1/integrations/pey/api-key",
-        json={"api_key": api_key},
+        json={"api_key": api_key, "current_password": OWNER_TEST_PASSWORD},
         headers=auth_headers(token),
     )
     assert response.status_code == 200, response.text
@@ -443,6 +446,7 @@ async def test_clabe_validation_masks_and_onboarding_states(
             "name": "Ramón Orraca Lascurain",
             "clabe": bad_clabe,
             "entity": "PERSON",
+            "current_password": OWNER_TEST_PASSWORD,
         },
         headers=auth_headers(token),
     )
@@ -461,6 +465,7 @@ async def test_clabe_validation_masks_and_onboarding_states(
             "name": "Ramón Orraca Lascurain",
             "clabe": TEST_CLABE,
             "entity": "PERSON",
+            "current_password": OWNER_TEST_PASSWORD,
         },
         headers=auth_headers(token),
     )
@@ -498,8 +503,29 @@ async def test_pey_integration_is_owner_only(client: AsyncClient) -> None:
         (
             "put",
             "/api/v1/integrations/pey/api-key",
-            {"api_key": "pey_live_secret_abcdef1234567890"},
+            {
+                "api_key": "pey_live_secret_abcdef1234567890",
+                "current_password": OWNER_TEST_PASSWORD,
+            },
         ),
+        (
+            "put",
+            "/api/v1/integrations/pey/webhook-secret",
+            {"webhook_secret": _webhook_secret(), "current_password": OWNER_TEST_PASSWORD},
+        ),
+        (
+            "post",
+            "/api/v1/integrations/pey/bank-account",
+            {
+                "alias": "Cuenta MESA",
+                "name": "Ramón Orraca Lascurain",
+                "clabe": TEST_CLABE,
+                "entity": "PERSON",
+                "current_password": OWNER_TEST_PASSWORD,
+            },
+        ),
+        ("post", "/api/v1/integrations/pey/bank-account/refresh", None),
+        ("delete", "/api/v1/integrations/pey", None),
     ]:
         response = await client.request(
             method,
@@ -514,6 +540,37 @@ async def test_pey_integration_is_owner_only(client: AsyncClient) -> None:
         headers=auth_headers(owner["access_token"]),
     )
     assert response.status_code == 200, response.text
+
+
+async def test_pey_credential_writes_require_current_password(
+    client: AsyncClient,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    owner = await register_owner(client, email="pey-reauth@example.com")
+    token = owner["access_token"]
+    headers = auth_headers(token)
+
+    wrong = await client.put(
+        "/api/v1/integrations/pey/api-key",
+        json={"api_key": "pey_live_secret_abcdef1234567890", "current_password": "wrong-password"},
+        headers=headers,
+    )
+    assert wrong.status_code == 401, wrong.text
+    assert wrong.json()["detail"] == "INVALID_CREDENTIALS"
+
+    with caplog.at_level("INFO", logger="mesa.pey"):
+        ok = await client.put(
+            "/api/v1/integrations/pey/api-key",
+            json={
+                "api_key": "pey_live_secret_abcdef1234567890",
+                "current_password": OWNER_TEST_PASSWORD,
+            },
+            headers=headers,
+        )
+    assert ok.status_code == 200, ok.text
+    assert any("pey_integration_change" in r.message and "field=api_key" for r in caplog.records)
+    assert all("pey_live_secret" not in r.message for r in caplog.records)
+    assert all(OWNER_TEST_PASSWORD not in r.message for r in caplog.records)
 
 
 async def test_verification_001_webhook_marks_linked_and_duplicate_is_idempotent(
@@ -942,7 +999,10 @@ async def test_codi_sale_requires_link_and_respects_employee_scope(
     stall, products, session = await _sales_scenario(client, owner_token)
     await client.put(
         "/api/v1/integrations/pey/api-key",
-        json={"api_key": "pey_live_secret_abcdef1234567890"},
+        json={
+                "api_key": "pey_live_secret_abcdef1234567890",
+                "current_password": OWNER_TEST_PASSWORD,
+            },
         headers=auth_headers(owner_token),
     )
 

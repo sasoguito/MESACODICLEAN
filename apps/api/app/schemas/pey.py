@@ -12,6 +12,7 @@ class PeyApiKeyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     api_key: str = Field(min_length=8, max_length=512)
+    current_password: str = Field(min_length=1, max_length=128)
 
     @field_validator("api_key", mode="before")
     @classmethod
@@ -23,6 +24,7 @@ class PeyWebhookSecretRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     webhook_secret: str = Field(min_length=8, max_length=512)
+    current_password: str = Field(min_length=1, max_length=128)
 
     @field_validator("webhook_secret", mode="before")
     @classmethod
@@ -38,6 +40,7 @@ class PeyBankAccountRequest(BaseModel):
     clabe: str = Field(min_length=18, max_length=18)
     entity: Literal["PERSON", "BUSINESS"]
     tax_id: str | None = Field(default=None, min_length=12, max_length=13)
+    current_password: str = Field(min_length=1, max_length=128)
 
     @field_validator("alias", "name", mode="before")
     @classmethod
