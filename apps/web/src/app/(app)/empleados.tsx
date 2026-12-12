@@ -15,6 +15,7 @@ import {
 } from "@/logic/employeeAdmin";
 import { hapticError, hapticSuccess } from "@/logic/haptics";
 import { pickCompressedSquarePhoto } from "@/logic/image";
+import { maskEmployeeCode } from "@/logic/maskSecret";
 import { normalizeMxPhone } from "@/logic/money";
 import { waMeUrl } from "@/logic/whatsappPrefs";
 import { EmptyState } from "@/ui/EmptyState";
@@ -80,6 +81,7 @@ export default function EmployeesScreen() {
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [revealedCodes, setRevealedCodes] = useState<Set<string>>(() => new Set());
 
   const fetchLists = useCallback(async () => {
     const [people, stallList] = await Promise.all([mesa.employees(), mesa.stalls()]);
@@ -384,9 +386,40 @@ export default function EmployeesScreen() {
                 <Text
                   style={[typography.label, { flex: 1, fontFamily: fontFamily.semibold }]}
                   numberOfLines={1}
-                  selectable>
-                  {employee.code}
+                  selectable={revealedCodes.has(employee.id)}>
+                  {revealedCodes.has(employee.id)
+                    ? employee.code
+                    : maskEmployeeCode(employee.code)}
                 </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    revealedCodes.has(employee.id)
+                      ? `Ocultar código de ${employee.nickname}`
+                      : `Mostrar código de ${employee.nickname}`
+                  }
+                  onPress={() => {
+                    setRevealedCodes((current) => {
+                      const next = new Set(current);
+                      if (next.has(employee.id)) next.delete(employee.id);
+                      else next.add(employee.id);
+                      return next;
+                    });
+                  }}
+                  style={{
+                    minHeight: 44,
+                    paddingHorizontal: space[12],
+                    borderRadius: radius.control,
+                    borderWidth: 1,
+                    borderColor: color.line,
+                    backgroundColor: color.bg,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}>
+                  <Text style={[typography.caption, { color: color.ink }]}>
+                    {revealedCodes.has(employee.id) ? "Ocultar" : "Mostrar"}
+                  </Text>
+                </Pressable>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Copiar código de ${employee.nickname}`}

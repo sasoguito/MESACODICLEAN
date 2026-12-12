@@ -24,7 +24,13 @@ function paymentReference(intent: PaymentIntentOut): string {
 }
 
 /** Tarjeta clara cuando el cobro CoDi (venta o prueba) ya está pagado. */
-export function PagoConfirmadoCard({ intent }: { intent: PaymentIntentOut }) {
+export function PagoConfirmadoCard({
+  intent,
+  footnote,
+}: {
+  intent: PaymentIntentOut;
+  footnote?: string;
+}) {
   const reference = paymentReference(intent);
   return (
     <View
@@ -49,6 +55,9 @@ export function PagoConfirmadoCard({ intent }: { intent: PaymentIntentOut }) {
       <Text selectable style={[typography.caption, { color: color.muted, textAlign: "center" }]}>
         Ref. {reference}
       </Text>
+      {footnote ? (
+        <Text style={[typography.caption, { color: color.muted, textAlign: "center" }]}>{footnote}</Text>
+      ) : null}
     </View>
   );
 }

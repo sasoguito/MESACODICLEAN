@@ -8,6 +8,7 @@ import { ApiError, mesa } from "@/api/client";
 import type { PaymentIntentOut, PeyOnboardingStatus } from "@/api/types";
 import { PagoConfirmadoCard } from "@/features/sell/PagoConfirmadoCard";
 import { isIntentPaid } from "@/features/sell/codiStatus";
+import { maskWebhookUrl } from "@/logic/maskSecret";
 import { refreshClabeThenOnboarding } from "@/logic/peyRefresh";
 import { SkeletonList } from "@/ui/SkeletonList";
 import { Toast } from "@/ui/Toast";
@@ -39,6 +40,7 @@ export default function PeyWizardScreen() {
   const [clabe, setClabe] = useState("");
   const [entity, setEntity] = useState<"PERSON" | "BUSINESS">("PERSON");
   const [webhookSecret, setWebhookSecret] = useState("");
+  const [webhookVisible, setWebhookVisible] = useState(false);
   const [intent, setIntent] = useState<PaymentIntentOut | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -373,17 +375,26 @@ export default function PeyWizardScreen() {
                       URL del webhook
                     </Text>
                     <Text selectable style={[typography.caption, { color: color.muted }]}>
-                      {status.pey.webhook_url}
+                      {webhookVisible
+                        ? status.pey.webhook_url
+                        : maskWebhookUrl(status.pey.webhook_url)}
                     </Text>
-                    <ActionButton
-                      label="Copiar URL"
-                      onPress={async () => {
-                        if (status?.pey.webhook_url) {
-                          await Clipboard.setStringAsync(status.pey.webhook_url);
-                          setNotice("URL copiada. Pégala en el portal de Pey.");
-                        }
-                      }}
-                    />
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[8] }}>
+                      <ActionButton
+                        tone="outline"
+                        label={webhookVisible ? "Ocultar" : "Mostrar"}
+                        onPress={() => setWebhookVisible((current) => !current)}
+                      />
+                      <ActionButton
+                        label="Copiar URL"
+                        onPress={async () => {
+                          if (status?.pey.webhook_url) {
+                            await Clipboard.setStringAsync(status.pey.webhook_url);
+                            setNotice("URL copiada. Pégala en el portal de Pey.");
+                          }
+                        }}
+                      />
+                    </View>
                     <Text style={[typography.caption, { color: color.muted }]}>
                       Pega esta URL en portal.pey.mx → Desarrollador → Webhooks.
                     </Text>
@@ -411,7 +422,10 @@ export default function PeyWizardScreen() {
               <View style={{ gap: space[12] }}>
                 {intent ? (
                   intentPaid ? (
-                    <PagoConfirmadoCard intent={intent} />
+                    <PagoConfirmadoCard
+                      intent={intent}
+                      footnote="Esta prueba de $0.01 solo valida tu conexión con Pey y no se registra como venta ni entra al corte. Los cobros CoDi hechos desde Vender sí aparecen en Supervisar, Ventas y Corte."
+                    />
                   ) : (
                     <View style={{ alignItems: "center", gap: space[8] }}>
                       {qr ? <Image source={{ uri: qr }} style={{ width: 240, height: 240 }} /> : null}
