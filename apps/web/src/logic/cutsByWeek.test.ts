@@ -58,6 +58,17 @@ test("groupCutsByWeek incluye días con ventas aunque esa semana no tenga cortes
   assert.deepEqual(weeks[0]?.daysWithoutCut, ["2026-12-11"]);
 });
 
+test("Corte y Supervisar marcan 11 y 12 dic sin corte con corte del 10 dic", () => {
+  const weeks = groupCutsByWeek(
+    [cut({ id: "cut-10", created_at: "2026-12-10T18:00:00.000Z", difference_cents: 0 })],
+    TZ,
+    ["2026-12-10", "2026-12-11", "2026-12-12"],
+  );
+  const week = weeks.find((item) => item.weekStartYmd === "2026-12-07");
+
+  assert.deepEqual(week?.daysWithoutCut, ["2026-12-11", "2026-12-12"]);
+});
+
 test("differencePill", () => {
   assert.deepEqual(differencePill(0), { label: "Cuadra", tone: "ok" });
   assert.equal(differencePill(-150).tone, "danger");

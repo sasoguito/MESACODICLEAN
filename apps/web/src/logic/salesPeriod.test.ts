@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   addDaysYmd,
+  corteCodiSummaryFromTransactions,
   creditStatusLabel,
   dayBoundsIso,
   formatSaleTime,
@@ -11,6 +12,7 @@ import {
   matchesSalesListFilter,
   paymentMethodIcon,
   paymentMethodLabel,
+  resolveCorteCodiTotals,
   saleStatusLabel,
   salesHeaderTotals,
   salesPeriodBounds,
@@ -122,6 +124,40 @@ test("salesSummaryFromTransactions matches Corte CoDi and reports conciliation s
   assert.equal(summary.sales_count, 2);
   assert.equal(summary.por_conciliar_cents, 17499);
   assert.equal(summary.por_conciliar_count, 3);
+});
+
+test("Corte fallback sums only paid CoDi and pending CoDi, excluding Fiados and other methods", () => {
+  const summary = corteCodiSummaryFromTransactions([
+    { status: "paid", payment_method: "codi", total_cents: 5 },
+    { status: "pending", payment_method: "codi", total_cents: 1 },
+    { status: "pending", payment_method: "credit", total_cents: 4000 },
+    { status: "PENDING", payment_method: "credit", total_cents: 1 },
+    { status: "por_conciliar", payment_method: "cash", total_cents: 2000 },
+    { status: "paid", payment_method: "cash", total_cents: 31500 },
+  ]);
+
+  assert.deepEqual(summary, {
+    codi_cents: 5,
+    por_conciliar_cents: 1,
+    por_conciliar_count: 1,
+  });
+  assert.equal(
+    corteCodiSummaryFromTransactions([
+      { status: "UNRECONCILED", payment_method: "CoDi", total_cents: 1 },
+    ]).por_conciliar_cents,
+    1,
+  );
+  assert.deepEqual(
+    resolveCorteCodiTotals(null, summary),
+    { codi_cents: 5, por_conciliar_cents: 1 },
+  );
+  assert.deepEqual(
+    resolveCorteCodiTotals(
+      { expected_codi_cents: 5, por_conciliar_cents: 1 },
+      { codi_cents: 6001, por_conciliar_cents: 6001 },
+    ),
+    { codi_cents: 5, por_conciliar_cents: 1 },
+  );
 });
 
 test("creditStatusLabel translates pending credits", () => {
