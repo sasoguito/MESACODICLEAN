@@ -47,6 +47,8 @@ async def preview_cash_cut(
         expected_codi_cents=expected.codi,
         expected_card_cents=expected.card,
         opening_cash_cents=session.opening_cash_cents,
+        today_cash_cents=expected.today_cash_cents,
+        prior_cash_cents=expected.prior_cash_cents,
     )
 
 

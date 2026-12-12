@@ -8,6 +8,8 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import Principal
+from app.core.business_time import date_window, ensure_aware_utc, local_day
+from app.models.business import Business
 from app.models.cash_cut import CashCut
 from app.models.credit import Credit
 from app.models.day_session import DaySession
@@ -23,6 +25,110 @@ class ExpectedCents:
     cash: int
     codi: int
     card: int
+    # Net cash movement on the business-local calendar day (excludes opening).
+    today_cash_cents: int
+    # Net cash movement in this session before today (excludes opening).
+    prior_cash_cents: int
+
+
+async def _session_cash_movement(
+    db: AsyncSession,
+    session: DaySession,
+    *,
+    window_end: datetime,
+    created_from: datetime | None = None,
+    created_to: datetime | None = None,
+) -> int:
+    """
+    Net cash movement for the session (sales + fiado collections − expenses − refunds).
+
+    Optional half-open filters on event timestamps: [created_from, created_to).
+    When omitted, includes the whole session up to window_end (same as legacy corte).
+    """
+    sale_filters = [
+        Sale.day_session_id == session.id,
+        Sale.status == "paid",
+        Sale.payment_method == "cash",
+    ]
+    if created_from is not None:
+        sale_filters.append(Sale.created_at >= created_from)
+    if created_to is not None:
+        sale_filters.append(Sale.created_at < created_to)
+
+    cash_sales = int(
+        await db.scalar(
+            select(func.coalesce(func.sum(Sale.total_cents), 0)).where(*sale_filters)
+        )
+        or 0
+    )
+
+    credit_filters = [
+        Credit.business_id == session.business_id,
+        Credit.status == "paid",
+        Credit.collected_payment_method == "cash",
+        Credit.paid_at.is_not(None),
+        Credit.paid_at >= session.created_at,
+        Credit.paid_at <= window_end,
+        or_(
+            Credit.stall_id == session.stall_id,
+            Credit.stall_id.is_(None),
+        ),
+    ]
+    if created_from is not None:
+        credit_filters.append(Credit.paid_at >= created_from)
+    if created_to is not None:
+        credit_filters.append(Credit.paid_at < created_to)
+
+    cash_credit_collections = int(
+        await db.scalar(
+            select(func.coalesce(func.sum(Credit.amount_cents), 0)).where(
+                *credit_filters
+            )
+        )
+        or 0
+    )
+
+    expense_filters = [
+        Expense.business_id == session.business_id,
+        Expense.stall_id == session.stall_id,
+        Expense.payment_source == "cash",
+        Expense.created_at >= session.created_at,
+        Expense.created_at <= window_end,
+    ]
+    if created_from is not None:
+        expense_filters.append(Expense.created_at >= created_from)
+    if created_to is not None:
+        expense_filters.append(Expense.created_at < created_to)
+
+    cash_expenses = int(
+        await db.scalar(
+            select(func.coalesce(func.sum(Expense.amount_cents), 0)).where(
+                *expense_filters
+            )
+        )
+        or 0
+    )
+
+    refund_filters = [
+        Sale.day_session_id == session.id,
+        Sale.payment_method == "cash",
+    ]
+    if created_from is not None:
+        refund_filters.append(SaleReturn.created_at >= created_from)
+    if created_to is not None:
+        refund_filters.append(SaleReturn.created_at < created_to)
+
+    cash_refunds = int(
+        await db.scalar(
+            select(func.coalesce(func.sum(SaleReturn.refund_cents), 0))
+            .select_from(SaleReturn)
+            .join(Sale, SaleReturn.sale_id == Sale.id)
+            .where(*refund_filters)
+        )
+        or 0
+    )
+
+    return cash_sales + cash_credit_collections - cash_expenses - cash_refunds
 
 
 async def compute_expected_cents(
@@ -40,63 +146,34 @@ async def compute_expected_cents(
         )
         return int(total or 0)
 
-    cash_sales = await _paid_total("cash")
-    codi_sales = await _paid_total("codi")
-    card_sales = await _paid_total("card")
-    # Credit sales never enter expected cash; cash collections of fiados do.
-    cash_credit_collections = int(
-        await db.scalar(
-            select(func.coalesce(func.sum(Credit.amount_cents), 0)).where(
-                Credit.business_id == session.business_id,
-                Credit.status == "paid",
-                Credit.collected_payment_method == "cash",
-                Credit.paid_at.is_not(None),
-                Credit.paid_at >= session.created_at,
-                Credit.paid_at <= window_end,
-                or_(
-                    Credit.stall_id == session.stall_id,
-                    Credit.stall_id.is_(None),
-                ),
-            )
-        )
-        or 0
+    full_movement = await _session_cash_movement(
+        db, session, window_end=window_end
     )
 
-    cash_expenses = int(
-        await db.scalar(
-            select(func.coalesce(func.sum(Expense.amount_cents), 0)).where(
-                Expense.business_id == session.business_id,
-                Expense.stall_id == session.stall_id,
-                Expense.payment_source == "cash",
-                Expense.created_at >= session.created_at,
-                Expense.created_at <= window_end,
-            )
-        )
-        or 0
+    business = await db.scalar(
+        select(Business).where(Business.id == session.business_id)
     )
-    cash_refunds = int(
-        await db.scalar(
-            select(func.coalesce(func.sum(SaleReturn.refund_cents), 0))
-            .select_from(SaleReturn)
-            .join(Sale, SaleReturn.sale_id == Sale.id)
-            .where(
-                Sale.day_session_id == session.id,
-                Sale.payment_method == "cash",
-            )
-        )
-        or 0
+    tz_name = business.timezone if business is not None else None
+    day_start, day_end = date_window(tz_name, local_day(tz_name))
+    day_start = ensure_aware_utc(day_start)
+    day_end = ensure_aware_utc(day_end)
+
+    today_cash = await _session_cash_movement(
+        db,
+        session,
+        window_end=window_end,
+        created_from=day_start,
+        created_to=day_end,
     )
+    # Remainder of session movement before today's calendar window.
+    prior_cash = full_movement - today_cash
 
     return ExpectedCents(
-        cash=(
-            session.opening_cash_cents
-            + cash_sales
-            + cash_credit_collections
-            - cash_expenses
-            - cash_refunds
-        ),
-        codi=codi_sales,
-        card=card_sales,
+        cash=session.opening_cash_cents + full_movement,
+        codi=await _paid_total("codi"),
+        card=await _paid_total("card"),
+        today_cash_cents=today_cash,
+        prior_cash_cents=prior_cash,
     )
 
 
@@ -142,10 +219,7 @@ async def create_cash_cut(
         result = "sobrante"
     # Discrepancy (counted != expected) requires a non-empty reason.
     reason = (payload.reason or "").strip() or None
-    if (
-        payload.counted_cash_cents != expected.cash
-        and reason is None
-    ):
+    if payload.counted_cash_cents != expected.cash and reason is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="MOTIVO_REQUERIDO",

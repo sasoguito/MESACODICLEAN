@@ -207,6 +207,8 @@ export default function SalesScreen() {
   const expectedCodi = cutPreview?.expected_codi_cents ?? 0;
   const corteBreakdown = corteExpectedBreakdown(
     cutPreview?.opening_cash_cents ?? 0,
+    cutPreview?.today_cash_cents ?? 0,
+    cutPreview?.prior_cash_cents ?? 0,
     expectedCash,
   );
   const pendingCreditsCents = useMemo(
@@ -595,30 +597,28 @@ export default function SalesScreen() {
               </View>
               {cutPreview ? (
                 <View style={{ marginTop: space[12], gap: space[8] }}>
-                  {corteBreakdown.hasAccumulation ? (
-                    <Text
-                      accessibilityLabel={`Acumulado de días anteriores: ${formatCents(corteBreakdown.accumulatedCents)}`}
-                      style={[typography.body, { color: color.ink }]}>
-                      {`Acumulado (días sin corte): ${formatCents(corteBreakdown.accumulatedCents)}`}
-                    </Text>
-                  ) : (
-                    <Text style={[typography.body, { color: color.ink }]}>
-                      {`Fondo al abrir: ${formatCents(0)}`}
-                    </Text>
-                  )}
+                  <Text
+                    accessibilityLabel={`Efectivo esperado ${formatCents(corteBreakdown.totalCents)} igual a fondo ${formatCents(corteBreakdown.fondoCents)} más efectivo de hoy ${formatCents(corteBreakdown.todayCents)} más acumulado de días anteriores sin corte ${formatCents(corteBreakdown.priorCents)}`}
+                    style={[typography.label, { fontFamily: fontFamily.semibold, color: color.ink }]}>
+                    {`Efectivo esperado ${formatCents(corteBreakdown.totalCents)}`}
+                  </Text>
+                  <Text style={[typography.body, { color: color.ink }]}>
+                    {`= Fondo ${formatCents(corteBreakdown.fondoCents)}`}
+                  </Text>
                   <Text
                     accessibilityLabel={`Efectivo de hoy: ${formatCents(corteBreakdown.todayCents)}`}
                     style={[typography.body, { color: color.ink }]}>
-                    {`Efectivo de hoy: ${formatCents(corteBreakdown.todayCents)}`}
+                    {`+ Efectivo de hoy ${formatCents(corteBreakdown.todayCents)}`}
                   </Text>
                   <Text
-                    accessibilityLabel={`Total esperado: ${formatCents(corteBreakdown.totalCents)}`}
-                    style={[typography.label, { fontFamily: fontFamily.semibold, color: color.ink }]}>
-                    {`Total esperado: ${formatCents(corteBreakdown.totalCents)}`}
+                    accessibilityLabel={`Acumulado de días anteriores sin corte: ${formatCents(corteBreakdown.priorCents)}`}
+                    style={[typography.body, { color: color.ink }]}>
+                    {`+ Acumulado de días anteriores sin corte ${formatCents(corteBreakdown.priorCents)}`}
                   </Text>
                   <Text style={[typography.caption, { color: color.muted, marginTop: space[4] }]}>
-                    El acumulado es el efectivo con el que abriste el día (incluye días previos sin
-                    corte). Hoy = ventas en efectivo + fiados cobrados − gastos − devoluciones.
+                    Si el puesto sigue abierto varios días, el acumulado es el efectivo de días
+                    previos en la misma sesión. Hoy = ventas en efectivo + fiados cobrados − gastos −
+                    devoluciones de este día.
                   </Text>
                 </View>
               ) : (
