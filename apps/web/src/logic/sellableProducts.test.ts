@@ -59,3 +59,23 @@ test("owner catalog hides archived and unavailable products by default", () => {
   );
   assert.equal(isHiddenOwnerProduct(catalog[1]!), true);
 });
+
+test("Inventario de Empleada excluye productos ocultos y archivados", () => {
+  const catalog = [
+    { id: "visible", name: "Papas", price_cents: 4500, is_available: true, archived_at: null },
+    { id: "hidden", name: "Papas fritas", price_cents: 1, is_available: false, archived_at: null },
+    {
+      id: "archived",
+      name: "Producto archivado",
+      price_cents: 100,
+      is_available: true,
+      archived_at: "2026-01-01T00:00:00Z",
+    },
+    { id: "visible-cheap", name: "Demo", price_cents: 1, is_available: true, archived_at: null },
+  ];
+
+  assert.deepEqual(
+    ownerCatalogProducts(catalog).map((product) => product.id),
+    ["visible", "visible-cheap"],
+  );
+});

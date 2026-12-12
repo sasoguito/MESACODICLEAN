@@ -20,6 +20,7 @@ import {
 } from "@/logic/inventoryAccess";
 import { formatCents, pesosToCents } from "@/logic/money";
 import { rules } from "@/logic/rules";
+import { ownerCatalogProducts } from "@/logic/sellableProducts";
 import { EmptyState } from "@/ui/EmptyState";
 import { Toast } from "@/ui/Toast";
 import { ActionButton, Banner, Field, Screen, Segments, Title, font } from "@/ui/ui";
@@ -79,6 +80,7 @@ export default function InventoryScreen() {
       mesa.stalls(),
       mesa.stock(),
     ]);
+    const inventoryProducts = ownerCatalogProducts(productList);
     setProducts(productList);
     const active = stallList.filter((stall) => stall.is_active);
     setStalls(active);
@@ -91,7 +93,11 @@ export default function InventoryScreen() {
           : profile?.employee?.default_stall_id ?? active[0]?.id ?? null;
       return resolvedStall;
     });
-    setProductId((current) => current ?? productList[0]?.id ?? null);
+    setProductId((current) =>
+      current && inventoryProducts.some((product) => product.id === current)
+        ? current
+        : inventoryProducts[0]?.id ?? null,
+    );
     try {
       setMovements(
         await mesa.inventoryMovements({
@@ -229,7 +235,7 @@ export default function InventoryScreen() {
             </Pressable>
           ))}
         </ScrollView>
-        {products.map((product) => (
+        {ownerCatalogProducts(products).map((product) => (
           <Pressable
             key={product.id}
             accessibilityRole="button"
