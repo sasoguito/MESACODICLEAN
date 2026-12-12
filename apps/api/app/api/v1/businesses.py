@@ -326,7 +326,7 @@ async def seed_demo(
                     business_id=principal.business_id,
                     stall_id=stall.id,
                     product_id=product.id,
-                    quantity=0,
+                    quantity=50,
                 )
             )
 

@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -12,6 +12,9 @@ import { color, fontFamily, space, type as typography } from "@/ui/theme";
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const { signIn } = useSession();
+  const params = useLocalSearchParams<{ razon?: string | string[] }>();
+  const reason = Array.isArray(params.razon) ? params.razon[0] : params.razon;
+  const sessionExpired = reason === "sesion";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -56,6 +59,9 @@ export default function LoginScreen() {
           <Text style={[typography.body, { color: color.muted }]}>El puesto, en la mano.</Text>
         </View>
 
+        {sessionExpired ? (
+          <Banner text="Tu sesión venció. Entra de nuevo para continuar." />
+        ) : null}
         {error ? <Banner tone="error" text={error} /> : null}
 
         <Field

@@ -9,7 +9,7 @@ from tests.helpers import (
 )
 
 
-async def test_seed_demo_is_idempotent_and_creates_zero_stock(
+async def test_seed_demo_is_idempotent_and_creates_demo_stock(
     client: AsyncClient,
 ) -> None:
     owner = await register_owner(client, email="seed@example.com")
@@ -35,7 +35,7 @@ async def test_seed_demo_is_idempotent_and_creates_zero_stock(
     assert stock.status_code == 200
     levels = stock.json()
     assert len(levels) == 3
-    assert {level["quantity"] for level in levels} == {0}
+    assert {level["quantity"] for level in levels} == {50}
 
     second = await seed_demo(client, owner["access_token"])
     assert second["created_stalls"] == 0
