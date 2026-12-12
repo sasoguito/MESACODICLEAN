@@ -5,10 +5,12 @@ import {
   addDaysYmd,
   dayBoundsIso,
   formatSaleTime,
+  isCountedInSalesTotal,
   isPorConciliar,
   matchesSalesListFilter,
   paymentMethodIcon,
   paymentMethodLabel,
+  salesHeaderTotals,
   salesPeriodBounds,
 } from "./salesPeriod.ts";
 
@@ -52,4 +54,35 @@ test("matchesSalesListFilter todas / pagadas / por conciliar / fiado", () => {
   assert.equal(matchesSalesListFilter(pending, "por_conciliar"), true);
   assert.equal(matchesSalesListFilter(credit, "fiado"), true);
   assert.equal(matchesSalesListFilter(paid, "fiado"), false);
+});
+
+test("isCountedInSalesTotal excludes por conciliar and fiado", () => {
+  assert.equal(isCountedInSalesTotal({ status: "paid", payment_method: "cash" }), true);
+  assert.equal(isCountedInSalesTotal({ status: "paid", payment_method: "codi" }), true);
+  assert.equal(isCountedInSalesTotal({ status: "paid", payment_method: "credit" }), false);
+  assert.equal(
+    isCountedInSalesTotal({ status: "por_conciliar", payment_method: "codi" }),
+    false,
+  );
+});
+
+test("salesHeaderTotals Todas excludes pending and fiado; filter chips sum visible", () => {
+  const sales = [
+    { status: "paid", payment_method: "cash", total_cents: 1000 },
+    { status: "paid", payment_method: "credit", total_cents: 500 },
+    { status: "por_conciliar", payment_method: "codi", total_cents: 200 },
+  ];
+  const todas = salesHeaderTotals(sales, "todas");
+  assert.equal(todas.count, 1);
+  assert.equal(todas.total_cents, 1000);
+  assert.equal(todas.showPorConciliarSuffix, true);
+
+  const fiado = salesHeaderTotals(sales, "fiado");
+  assert.equal(fiado.count, 1);
+  assert.equal(fiado.total_cents, 500);
+  assert.equal(fiado.showPorConciliarSuffix, false);
+
+  const pending = salesHeaderTotals(sales, "por_conciliar");
+  assert.equal(pending.count, 1);
+  assert.equal(pending.total_cents, 200);
 });
