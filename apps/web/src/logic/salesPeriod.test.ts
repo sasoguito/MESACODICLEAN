@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   addDaysYmd,
+  creditStatusLabel,
   dayBoundsIso,
   formatSaleTime,
   isCountedInSalesTotal,
@@ -13,6 +14,7 @@ import {
   saleStatusLabel,
   salesHeaderTotals,
   salesPeriodBounds,
+  salesSummaryFromTransactions,
 } from "./salesPeriod.ts";
 
 test("salesPeriodBounds hoy / ayer / semana", () => {
@@ -102,4 +104,25 @@ test("salesHeaderTotals Todas excludes pending and fiado; filter chips sum visib
   const pending = salesHeaderTotals(sales, "por_conciliar");
   assert.equal(pending.count, 1);
   assert.equal(pending.total_cents, 200);
+});
+
+test("salesSummaryFromTransactions matches Corte CoDi and reports conciliation separately", () => {
+  const summary = salesSummaryFromTransactions([
+    { status: "paid", payment_method: "codi", total_cents: 12345 },
+    { status: "paid", payment_method: "cash", total_cents: 700 },
+    { status: "por_conciliar", payment_method: "codi", total_cents: 9999 },
+    { status: "pending", payment_method: "codi", total_cents: 5000 },
+  ]);
+  const cutPreviewExpectedCodiCents = 12345;
+
+  assert.equal(summary.codi_cents, cutPreviewExpectedCodiCents);
+  assert.equal(summary.total_cents, 13045);
+  assert.equal(summary.sales_count, 2);
+  assert.equal(summary.por_conciliar_cents, 14999);
+  assert.equal(summary.por_conciliar_count, 2);
+});
+
+test("creditStatusLabel translates pending credits", () => {
+  assert.equal(creditStatusLabel("pending"), "Por cobrar");
+  assert.equal(creditStatusLabel("paid"), "Cobrado");
 });

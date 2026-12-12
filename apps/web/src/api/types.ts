@@ -79,6 +79,7 @@ export type ProductOut = {
   category: string | null;
   photo_url: string | null;
   is_available: boolean;
+  archived_at?: string | null;
 };
 
 export type StockLevelOut = {

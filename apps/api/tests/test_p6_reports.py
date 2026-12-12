@@ -228,7 +228,7 @@ async def test_export_csv_uses_mxn_format(
     assert "$3,150.00" not in body
     assert "V-000001" in body
     assert "Efectivo" in body
-    assert "Utilidad" in body
+    assert "Ventas netas" in body
     assert "$25.00" not in body
     assert stall["name"] in body
 
@@ -257,7 +257,7 @@ async def test_daily_report_created_once_per_day(
     assert len(whatsapp) == 1
     assert len(inbox) == 1
     assert "$315.01" in whatsapp[0]["body"]
-    assert "utilidad $155.01" in whatsapp[0]["body"]
+    assert "ventas netas $155.01" in whatsapp[0]["body"]
     assert "merma 3 pza(s)" in whatsapp[0]["body"]
 
     response = await client.post(

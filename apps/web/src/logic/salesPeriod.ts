@@ -89,7 +89,54 @@ export function isPorConciliar(sale: { status: string; payment_method?: string }
   return false;
 }
 
+export function salesSummaryFromTransactions(
+  sales: { status: string; payment_method?: string; total_cents: number }[],
+): {
+  total_cents: number;
+  sales_count: number;
+  cash_cents: number;
+  codi_cents: number;
+  card_cents: number;
+  por_conciliar_cents: number;
+  por_conciliar_count: number;
+} {
+  const summary = {
+    total_cents: 0,
+    sales_count: 0,
+    cash_cents: 0,
+    codi_cents: 0,
+    card_cents: 0,
+    por_conciliar_cents: 0,
+    por_conciliar_count: 0,
+  };
+
+  for (const sale of sales) {
+    if (isPorConciliar(sale)) {
+      summary.por_conciliar_cents += sale.total_cents;
+      summary.por_conciliar_count += 1;
+    }
+
+    if (sale.status.trim().toLowerCase() !== "paid") continue;
+    summary.total_cents += sale.total_cents;
+    summary.sales_count += 1;
+
+    const method = (sale.payment_method ?? "").trim().toLowerCase();
+    if (method === "cash") summary.cash_cents += sale.total_cents;
+    else if (method === "codi") summary.codi_cents += sale.total_cents;
+    else if (method === "card") summary.card_cents += sale.total_cents;
+  }
+
+  return summary;
+}
+
 export type SalesListFilter = "todas" | "pagadas" | "por_conciliar" | "fiado";
+
+export function creditStatusLabel(status: string): string {
+  const normalized = status.trim().toLowerCase();
+  if (normalized === "pending") return "Por cobrar";
+  if (normalized === "paid") return "Cobrado";
+  return status;
+}
 
 export function isFiadoSale(sale: { payment_method?: string }): boolean {
   const method = (sale.payment_method ?? "").toLowerCase();

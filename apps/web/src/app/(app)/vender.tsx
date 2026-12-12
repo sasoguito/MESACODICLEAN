@@ -45,7 +45,7 @@ import {
 import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
 import { formatCents, isDayOpen, pesosToCents } from "@/logic/money";
 import { applyQuickIncrement } from "@/logic/quickIncrement";
-import { isSellableCatalogProduct } from "@/logic/sellableProducts";
+import { sellableCatalogProducts } from "@/logic/sellableProducts";
 import { isStockStale, stockMapFromLevels } from "@/logic/stockCap";
 import { applySaleToStock, type SaleStockLine } from "@/logic/stockMath";
 import { EmptyState } from "@/ui/EmptyState";
@@ -225,8 +225,7 @@ export default function SellScreen() {
     return ["Todo", ...Array.from(set).sort((a, b) => a.localeCompare(b, "es"))];
   }, [products]);
 
-  const visible = products.filter((product) => {
-    if (!isSellableCatalogProduct(product)) return false;
+  const visible = sellableCatalogProducts(products).filter((product) => {
     const q = query.trim().toLowerCase();
     if (q && !product.name.toLowerCase().includes(q)) return false;
     if (category !== "Todo" && (product.category ?? "") !== category) return false;
@@ -558,10 +557,16 @@ export default function SellScreen() {
                 <Money cents={report?.sales.codi_cents ?? 0} size="label" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={typography.caption}>Utilidad</Text>
+                <Text style={typography.caption}>Ventas netas</Text>
                 <Money cents={report?.utility_cents ?? 0} size="label" />
               </View>
             </View>
+            {(report?.sales.por_conciliar_count ?? 0) > 0 ? (
+              <Text style={[typography.caption, { color: color.muted }]}>
+                Por conciliar: {formatCents(report?.sales.por_conciliar_cents ?? 0)} · aparte del
+                CoDi confirmado
+              </Text>
+            ) : null}
           </View>
           <ActionButton label="Ver ventas" onPress={() => router.push("/ventas")} />
           <ActionButton tone="outline" label="Empleados" onPress={() => router.push("/empleados")} />
