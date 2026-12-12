@@ -1,3 +1,5 @@
+import uuid
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -58,7 +60,7 @@ def _archive_product(product: Product) -> None:
     product.is_available = False
 
 
-async def _archive_junk_products(db: AsyncSession, business_id) -> int:
+async def _archive_junk_products(db: AsyncSession, business_id: uuid.UUID) -> int:
     """Archive $0.01 / prueba SKUs. Returns how many were newly archived."""
     rows = (
         await db.scalars(
@@ -76,7 +78,7 @@ async def _archive_junk_products(db: AsyncSession, business_id) -> int:
     return archived
 
 
-async def _archive_non_demo_products(db: AsyncSession, business_id) -> int:
+async def _archive_non_demo_products(db: AsyncSession, business_id: uuid.UUID) -> int:
     """Archive every active product that is not a demo SKU."""
     rows = (
         await db.scalars(
