@@ -14,10 +14,26 @@ import {
 } from "@/features/sell/codiStatus";
 import { PagoConfirmadoCard } from "@/features/sell/PagoConfirmadoCard";
 import { paySheetKeyAction, shouldIgnorePaySheetKey } from "@/features/sell/paySheetKeys";
+import { formatCents } from "@/logic/money";
 import { qrStringToDataUrl } from "@/logic/qrDataUrl";
 import { Sheet } from "@/ui/Sheet";
 import { ActionButton, Banner, font } from "@/ui/ui";
-import { color, space, type as typography } from "@/ui/theme";
+import { color, fontFamily, space, type as typography } from "@/ui/theme";
+
+const MX = "America/Mexico_City";
+
+function formatExpiresLocal(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  try {
+    return new Date(iso).toLocaleString("es-MX", {
+      timeZone: MX,
+      dateStyle: "short",
+      timeStyle: "short",
+    });
+  } catch {
+    return iso;
+  }
+}
 
 const POLL_MS = 3000;
 const MAX_NETWORK_FAILS = 3;
@@ -185,20 +201,29 @@ export function CodiSheet({
     }
   }
 
+  const expiresLocal = formatExpiresLocal(intent.expires_at);
+
   return (
     <View style={{ alignItems: "center", gap: space[8] }}>
       {paid || uiStatus === "paid" ? (
         <PagoConfirmadoCard intent={intent} />
-      ) : qrDataUrl ? (
-        <Image
-          source={{ uri: qrDataUrl }}
-          style={{ width: 240, height: 240, borderRadius: 12 }}
-          accessibilityLabel="Código QR CoDi"
-        />
       ) : (
-        <Text selectable style={{ fontFamily: font.regular }}>
-          {intent.qr_string}
-        </Text>
+        <>
+          <Text style={[typography.h2, { fontFamily: fontFamily.semibold, color: color.ink }]}>
+            {formatCents(intent.amount_cents)}
+          </Text>
+          {qrDataUrl ? (
+            <Image
+              source={{ uri: qrDataUrl }}
+              style={{ width: 240, height: 240, borderRadius: 12 }}
+              accessibilityLabel="Código QR CoDi"
+            />
+          ) : (
+            <Text selectable style={{ fontFamily: font.regular }}>
+              {intent.qr_string}
+            </Text>
+          )}
+        </>
       )}
 
       {paid || uiStatus === "paid" ? null : expired || uiStatus === "expired" ? (
@@ -214,9 +239,16 @@ export function CodiSheet({
           />
         </>
       ) : (
-        <Text style={[typography.label, { color: color.ink, textAlign: "center" }]}>
-          {countdown ? `Esperando el pago… ${countdown}` : "Esperando el pago…"}
-        </Text>
+        <View style={{ gap: space[4], alignItems: "center" }}>
+          <Text style={[typography.label, { color: color.ink, textAlign: "center" }]}>
+            {countdown ? `Esperando el pago… ${countdown}` : "Esperando el pago…"}
+          </Text>
+          {expiresLocal ? (
+            <Text style={[typography.caption, { color: color.muted, textAlign: "center" }]}>
+              Expira {expiresLocal}
+            </Text>
+          ) : null}
+        </View>
       )}
 
       {networkBlocked ? <Banner tone="error" text="Sin conexión, seguimos intentando" /> : null}

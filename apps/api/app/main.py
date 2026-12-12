@@ -87,10 +87,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        log_path = request.url.path
+        if "/webhooks/pey/" in log_path:
+            # Never write the URL token into access logs (Render/platform logs).
+            prefix, _, _token = log_path.partition("/webhooks/pey/")
+            log_path = f"{prefix}/webhooks/pey/[redacted]"
         logger.info(
             "request method=%s path=%s status=%s duration_ms=%.1f request_id=%s",
             request.method,
-            request.url.path,
+            log_path,
             response.status_code,
             elapsed_ms,
             request_id,
