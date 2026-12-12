@@ -503,7 +503,10 @@ async def test_pey_integration_is_owner_only(client: AsyncClient) -> None:
         (
             "put",
             "/api/v1/integrations/pey/api-key",
-            {"api_key": "pey_live_secret_abcdef1234567890", "current_password": OWNER_TEST_PASSWORD},
+            {
+                "api_key": "pey_live_secret_abcdef1234567890",
+                "current_password": OWNER_TEST_PASSWORD,
+            },
         ),
         (
             "put",
@@ -996,7 +999,10 @@ async def test_codi_sale_requires_link_and_respects_employee_scope(
     stall, products, session = await _sales_scenario(client, owner_token)
     await client.put(
         "/api/v1/integrations/pey/api-key",
-        json={"api_key": "pey_live_secret_abcdef1234567890", "current_password": OWNER_TEST_PASSWORD},
+        json={
+                "api_key": "pey_live_secret_abcdef1234567890",
+                "current_password": OWNER_TEST_PASSWORD,
+            },
         headers=auth_headers(owner_token),
     )
 

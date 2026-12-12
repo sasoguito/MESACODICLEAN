@@ -116,7 +116,10 @@ async def test_pey_status_pending_clabe_when_bank_account_pending(
 
     api_key = await client.put(
         "/api/v1/integrations/pey/api-key",
-        json={"api_key": "pey_live_test_key_pending_clabe", "current_password": OWNER_TEST_PASSWORD},
+        json={
+            "api_key": "pey_live_test_key_pending_clabe",
+            "current_password": OWNER_TEST_PASSWORD,
+        },
         headers=headers,
     )
     assert api_key.status_code == 200, api_key.text
