@@ -4,11 +4,24 @@ import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ApiError, mesa } from "@/api/client";
+import { COPY } from "@/api/errorCopy";
 import { useSession } from "@/auth/session";
 import { formatEmployeeCodeInput, isEmployeeCodeShape } from "@/logic/employeeCode";
 import { hasOwnerSession, ownerSessionOverwriteCopy } from "@/logic/employeeLoginGuard";
 import { ActionButton, BackButton, Banner, Field, Screen, Title } from "@/ui/ui";
 import { color, fontFamily, space, type as typography } from "@/ui/theme";
+
+const EMPLOYEE_CODE_ERROR_CODES = new Set([
+  "EMPLOYEE_NOT_FOUND",
+  "INVALID_CODE",
+  "CODIGO_INVALIDO",
+  "EMPLOYEE_CODE_INVALID",
+  "NOT_FOUND",
+]);
+
+const EMPLOYEE_CODE_ERROR =
+  COPY.EMPLOYEE_NOT_FOUND ??
+  "Código no reconocido. Pídele al dueño tu código personal de empleado (ej. MESA-NOMBRE-1234).";
 
 export default function EmployeeLoginScreen() {
   const insets = useSafeAreaInsets();
@@ -29,7 +42,15 @@ export default function EmployeeLoginScreen() {
       await signIn(auth);
       router.replace("/vender");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudo entrar.");
+      if (err instanceof ApiError) {
+        if (err.status === 404 || EMPLOYEE_CODE_ERROR_CODES.has(err.code)) {
+          setError(EMPLOYEE_CODE_ERROR);
+        } else {
+          setError(err.message);
+        }
+      } else {
+        setError("No se pudo entrar.");
+      }
     }
   }
 

@@ -6,7 +6,18 @@ import { translateApiDetail } from "./errorCopy.ts";
 test("COPY traduce códigos conocidos", () => {
   assert.equal(translateApiDetail("ERROR_DUENO_NO_VENDE", 403), "En modo Colaborativo el dueño supervisa y no vende.");
   assert.equal(translateApiDetail("INVALID_CREDENTIALS", 401), "Correo o contraseña incorrectos.");
-  assert.equal(translateApiDetail("INVALID_CODE", 401), "Ese código de empleado no es válido.");
+  assert.equal(
+    translateApiDetail("INVALID_CODE", 401),
+    "Código no reconocido. Pídele al dueño tu código personal de empleado (ej. MESA-NOMBRE-1234).",
+  );
+});
+
+test("COPY da mensaje accionable para código de empleado", () => {
+  const actionable =
+    "Código no reconocido. Pídele al dueño tu código personal de empleado (ej. MESA-NOMBRE-1234).";
+  assert.equal(translateApiDetail("EMPLOYEE_NOT_FOUND", 404), actionable);
+  assert.equal(translateApiDetail("CODIGO_INVALIDO", 401), actionable);
+  assert.equal(translateApiDetail("EMPLOYEE_CODE_INVALID", 401), actionable);
 });
 
 test("códigos técnicos desconocidos no se muestran crudos", () => {

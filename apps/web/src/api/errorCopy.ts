@@ -10,10 +10,14 @@ export const COPY: Record<string, string> = {
   USER_NOT_FOUND: "No encontramos una cuenta con ese correo.",
   EMAIL_TAKEN: "Ese correo ya está registrado.",
   EMAIL_ALREADY_EXISTS: "Ese correo ya está registrado.",
-  INVALID_CODE: "Ese código de empleado no es válido.",
-  CODIGO_INVALIDO: "Ese código de empleado no es válido.",
-  EMPLOYEE_CODE_INVALID: "Ese código de empleado no es válido.",
-  EMPLOYEE_NOT_FOUND: "No encontramos ese código de empleado.",
+  INVALID_CODE:
+    "Código no reconocido. Pídele al dueño tu código personal de empleado (ej. MESA-NOMBRE-1234).",
+  CODIGO_INVALIDO:
+    "Código no reconocido. Pídele al dueño tu código personal de empleado (ej. MESA-NOMBRE-1234).",
+  EMPLOYEE_CODE_INVALID:
+    "Código no reconocido. Pídele al dueño tu código personal de empleado (ej. MESA-NOMBRE-1234).",
+  EMPLOYEE_NOT_FOUND:
+    "Código no reconocido. Pídele al dueño tu código personal de empleado (ej. MESA-NOMBRE-1234).",
   EMPLOYEE_INACTIVE: "Ese empleado ya no está activo.",
   EMPLEADO_INACTIVO: "Ese empleado ya no está activo.",
   TOKEN_EXPIRED: "Tu sesión caducó. Vuelve a entrar.",

@@ -669,7 +669,9 @@ export default function SalesScreen() {
           </View>
         ) : null}
 
-        {stalls.length === 0 ? <Banner text="Crea el puesto al registrar el negocio." /> : null}
+        {!loading && stalls.length === 0 ? (
+          <Banner text="Crea el puesto al registrar el negocio." />
+        ) : null}
       </ScrollView>
     </Screen>
   );
