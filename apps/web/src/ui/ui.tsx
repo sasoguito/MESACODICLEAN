@@ -78,9 +78,13 @@ export function Field({
   right,
   ...props
 }: TextInputProps & { label: string; optional?: boolean; right?: ReactNode }) {
+  const displayLabel = `${label}${optional ? " (opcional)" : ""}`;
+  const inputLabel = label.endsWith("*")
+    ? `${label.slice(0, -1)}, obligatorio`
+    : displayLabel;
   const input = (
     <TextInput
-      accessibilityLabel={label}
+      accessibilityLabel={inputLabel}
       placeholderTextColor={color.muted}
       style={right ? styles.inputBare : styles.input}
       maxFontSizeMultiplier={2}
@@ -91,8 +95,7 @@ export function Field({
   return (
     <View style={styles.field}>
       <Text style={styles.label}>
-        {label}
-        {optional ? " (opcional)" : ""}
+        {displayLabel}
       </Text>
       {right ? (
         <View style={styles.inputRow}>

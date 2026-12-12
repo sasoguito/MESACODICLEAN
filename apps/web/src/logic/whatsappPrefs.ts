@@ -58,6 +58,10 @@ export async function loadWhatsAppPrefs(): Promise<WhatsAppPrefs> {
   }
 }
 
+export async function hasWhatsAppPrefs(): Promise<boolean> {
+  return Boolean(await readRaw());
+}
+
 export async function saveWhatsAppPrefs(prefs: WhatsAppPrefs) {
   await writeRaw(JSON.stringify(prefs));
 }
@@ -69,4 +73,4 @@ export function waMeUrl(phone10: string, text: string) {
 }
 
 /** Texto honesto para UI cuando `tested` es true. */
-export const WHATSAPP_TESTED_LABEL = "Abrí WhatsApp con la prueba";
+export const WHATSAPP_TESTED_LABEL = "Prueba abierta en WhatsApp; tú confirmas y envías manualmente.";
