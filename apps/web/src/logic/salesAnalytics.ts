@@ -1,8 +1,13 @@
 import type { SaleOut } from "../api/types.ts";
+import { isCountedInSalesTotal } from "./salesPeriod.ts";
 
 export type ChartPoint = { label: string; value: number; highlight?: boolean; key?: string };
 
 const WEEKDAY_LABELS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"] as const;
+
+function confirmedPaidSales(sales: SaleOut[]): SaleOut[] {
+  return activeSales(sales).filter(isCountedInSalesTotal);
+}
 
 /** Venta anulada / cancelada — no entra a gráficas. */
 export function isSaleVoided(sale: { status: string }): boolean {
@@ -120,7 +125,7 @@ export function bestDay(
   sales: SaleOut[],
   timezone: string,
 ): { label: string; value: number; weekday: number } | null {
-  const points = byWeekday(sales, timezone);
+  const points = byWeekday(confirmedPaidSales(sales), timezone);
   if (points.every((point) => point.value === 0)) return null;
   let best = points[0]!;
   for (const point of points) {
@@ -141,7 +146,7 @@ export function byRecentDays(
   now: Date = new Date(),
 ): ChartPoint[] {
   const totals = new Map<string, number>();
-  for (const sale of activeSales(sales)) {
+  for (const sale of confirmedPaidSales(sales)) {
     const { ymd } = zonedParts(sale.created_at, timezone);
     totals.set(ymd, (totals.get(ymd) ?? 0) + sale.total_cents);
   }

@@ -6,6 +6,7 @@ import {
   activeSales,
   bestDay,
   byHour,
+  byRecentDays,
   byWeekday,
   isSaleVoided,
   zonedParts,
@@ -47,7 +48,12 @@ test("zona: 23:30 CDMX cae en el día local correcto aunque UTC sea al día sigu
 
 test("byWeekday marca el sábado con venta local", () => {
   const list = [
-    sale({ id: "1", created_at: "2026-12-06T05:30:00.000Z", total_cents: 125000 }),
+    sale({
+      id: "1",
+      created_at: "2026-12-06T05:30:00.000Z",
+      total_cents: 125000,
+      status: "paid",
+    }),
   ];
   const points = byWeekday(list, TZ);
   const sat = points.find((point) => point.label === "Sáb");
@@ -64,6 +70,43 @@ test("semana sin ventas", () => {
   assert.equal(points.length, 7);
   assert.ok(points.every((point) => point.value === 0));
   assert.equal(bestDay([], TZ), null);
+});
+
+test("Tu mejor día y la gráfica suman solo ventas pagadas, no CoDi por conciliar ni fiados", () => {
+  const list = [
+    sale({
+      id: "paid",
+      created_at: "2026-12-06T05:30:00.000Z",
+      total_cents: 105,
+      status: "paid",
+      payment_method: "codi",
+    }),
+    sale({
+      id: "unreconciled",
+      created_at: "2026-12-06T05:30:00.000Z",
+      total_cents: 1,
+      status: "unreconciled",
+      payment_method: "codi",
+    }),
+    sale({
+      id: "pending",
+      created_at: "2026-12-06T05:30:00.000Z",
+      total_cents: 200,
+      status: "pending",
+      payment_method: "cash",
+    }),
+    sale({
+      id: "credit",
+      created_at: "2026-12-06T05:30:00.000Z",
+      total_cents: 300,
+      status: "paid",
+      payment_method: "credit",
+    }),
+  ];
+
+  assert.equal(bestDay(list, TZ)?.value, 105);
+  const chart = byRecentDays(list, TZ, 7, new Date("2026-12-06T12:00:00.000Z"));
+  assert.equal(chart.find((point) => point.key === "2026-12-05")?.value, 105);
 });
 
 test("byHour usa hora local", () => {
