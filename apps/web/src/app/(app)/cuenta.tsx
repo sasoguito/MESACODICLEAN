@@ -238,10 +238,11 @@ export default function AccountScreen() {
     setError("");
     try {
       await mesa.seedDemo();
+      await mesa.cleanupCatalog().catch(() => null);
       const list = await mesa.products().catch(() => []);
       setProductCount(list.length);
       setConfirmSeed(false);
-      setNotice("Catálogo demo cargado.");
+      setNotice("Catálogo demo listo (limpia productos de prueba).");
       void hapticSuccess();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo cargar el demo.");
@@ -449,18 +450,20 @@ export default function AccountScreen() {
                   </Text>
                 </Pressable>
               ) : null}
-              {productCount === 0 ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Cargar catálogo demo"
-                  onPress={() => {
-                    setError("");
-                    setConfirmSeed(true);
-                  }}
-                  style={{ minHeight: 44, justifyContent: "center" }}>
-                  <Text style={[typography.caption, { color: color.muted }]}>Cargar catálogo demo</Text>
-                </Pressable>
-              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cargar catálogo demo y limpiar pruebas"
+                onPress={() => {
+                  setError("");
+                  setConfirmSeed(true);
+                }}
+                style={{ minHeight: 44, justifyContent: "center" }}>
+                <Text style={[typography.caption, { color: color.muted }]}>
+                  {productCount === 0
+                    ? "Cargar catálogo demo"
+                    : "Recargar demo y limpiar productos de prueba"}
+                </Text>
+              </Pressable>
             </Section>
 
             <Section title="Mis puestos">
@@ -730,8 +733,8 @@ export default function AccountScreen() {
         title="Cargar catálogo demo"
         accessibilityLabel="Confirmar catálogo demo">
         <Text style={typography.body}>
-          Se agregarán productos de ejemplo (papas, plátanos, chicharrones) para probar cobros. Solo
-          úsalo en un negocio vacío.
+          Se dejan 2 productos realistas (Chicharrones $30, Papas $45) con stock suficiente y se
+          archivan productos de prueba ($0.01 / “Prueba Auditoría”).
         </Text>
         <ActionButton label="Cargar demo" disabled={seeding} onPress={() => void seed()} />
         <ActionButton

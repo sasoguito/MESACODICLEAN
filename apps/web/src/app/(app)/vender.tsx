@@ -45,6 +45,7 @@ import {
 import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
 import { formatCents, isDayOpen, pesosToCents } from "@/logic/money";
 import { applyQuickIncrement } from "@/logic/quickIncrement";
+import { isSellableCatalogProduct } from "@/logic/sellableProducts";
 import { isStockStale, stockMapFromLevels } from "@/logic/stockCap";
 import { applySaleToStock, type SaleStockLine } from "@/logic/stockMath";
 import { EmptyState } from "@/ui/EmptyState";
@@ -224,6 +225,7 @@ export default function SellScreen() {
   }, [products]);
 
   const visible = products.filter((product) => {
+    if (!isSellableCatalogProduct(product)) return false;
     const q = query.trim().toLowerCase();
     if (q && !product.name.toLowerCase().includes(q)) return false;
     if (category !== "Todo" && (product.category ?? "") !== category) return false;
