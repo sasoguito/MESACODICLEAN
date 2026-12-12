@@ -68,7 +68,6 @@ export default function SalesScreen() {
   const [expenses, setExpenses] = useState<ExpenseOut[]>([]);
   const [cuts, setCuts] = useState<CashCutOut[]>([]);
   const [summary, setSummary] = useState<ReportSummaryOut | null>(null);
-  const [cutSummary, setCutSummary] = useState<ReportSummaryOut | null>(null);
   const [cutPreview, setCutPreview] = useState<CashCutPreviewOut | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -107,7 +106,7 @@ export default function SalesScreen() {
     const range = salesPeriodBounds(period);
     const chartRange = lastDaysBounds(chartDays);
     setChartsLoading(true);
-    const [stallList, productList, saleList, creditList, expenseList, cutList, periodSummary, todaySummary, chartList] =
+    const [stallList, productList, saleList, creditList, expenseList, cutList, periodSummary, chartList] =
       await Promise.all([
         mesa.stalls(),
         mesa.products(),
@@ -116,7 +115,6 @@ export default function SalesScreen() {
         mesa.expenses(),
         mesa.cashCuts(),
         mesa.report(range.reportPeriod).catch(() => mesa.report("today")),
-        mesa.report("today"),
         mesa.salesPaged(undefined, {
           dateFrom: chartRange.fromIso,
           dateTo: chartRange.toIso,
@@ -136,7 +134,6 @@ export default function SalesScreen() {
     setExpenses(expenseList);
     setCuts(cutList);
     setSummary(periodSummary);
-    setCutSummary(todaySummary);
     setChartSales(chartList);
     setChartsLoading(false);
     {
@@ -203,8 +200,8 @@ export default function SalesScreen() {
   }
 
   const countedCents = pesosToCents(counted);
-  const expectedCash = cutPreview?.expected_cash_cents ?? cutSummary?.sales.cash_cents ?? 0;
-  const expectedCodi = cutPreview?.expected_codi_cents ?? cutSummary?.sales.codi_cents ?? 0;
+  const expectedCash = cutPreview?.expected_cash_cents ?? 0;
+  const expectedCodi = cutPreview?.expected_codi_cents ?? 0;
   const pendingCreditsCents = useMemo(
     () => credits.reduce((sum, credit) => sum + (credit.status === "pending" ? credit.amount_cents : 0), 0),
     [credits],
@@ -309,7 +306,6 @@ export default function SalesScreen() {
             : {}),
       });
       setCuts(await mesa.cashCuts(stallId));
-      setCutSummary(await mesa.report("today"));
       setCutPreview(null);
       setCounted("");
       setCutReasonNote("");
@@ -504,6 +500,9 @@ export default function SalesScreen() {
 
         {segment === "fiados" ? (
           <View style={{ gap: space[12] }}>
+            <Text style={[typography.caption, { color: color.muted }]}>
+              Solo anota una deuda (sin productos ni stock). Para vender a fiado usa Vender → Fiado.
+            </Text>
             <Field label="Nombre" value={customer} onChangeText={setCustomer} />
             <Field label="Monto" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
             <Field label="Fecha límite" value={due} onChangeText={setDue} />
@@ -595,6 +594,15 @@ export default function SalesScreen() {
                   <Money cents={expectedCodi} size="h2" />
                 </View>
               </View>
+              <Text style={[typography.caption, { color: color.muted, marginTop: space[8] }]}>
+                Fondo al abrir + ventas en efectivo + fiados cobrados en efectivo − gastos −
+                devoluciones.
+              </Text>
+              {!cutPreview ? (
+                <Text style={[typography.caption, { color: color.muted, marginTop: space[4] }]}>
+                  Abre el día en el puesto para calcular el esperado.
+                </Text>
+              ) : null}
               <View style={{ marginTop: space[12], gap: 2 }}>
                 <Text
                   accessibilityLabel={`Fiados por cobrar: ${formatCents(pendingCreditsCents)}`}
@@ -794,7 +802,13 @@ export default function SalesScreen() {
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[8] }}>
               <Pill label={paymentMethodLabel(detailSale.payment_method)} />
               <Pill
-                label={isPorConciliar(detailSale) ? "Por conciliar" : detailSale.status}
+                label={
+                  isPorConciliar(detailSale)
+                    ? "Por conciliar"
+                    : detailSale.status === "paid"
+                      ? "Pagada"
+                      : detailSale.status
+                }
                 tone={isPorConciliar(detailSale) ? "warn" : "ok"}
               />
             </View>

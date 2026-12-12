@@ -140,6 +140,9 @@ export default function CreditsScreen() {
               </Card>
             ))
           : null}
+        <Text style={[typography.caption, { color: color.muted }]}>
+          Solo anota una deuda (sin productos ni stock). Para vender a fiado usa Vender → Fiado.
+        </Text>
         <Field label="Cliente" value={customer} onChangeText={setCustomer} />
         <Field label="Monto" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
         <Field label="Vence" value={due} onChangeText={setDue} />

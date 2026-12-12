@@ -13,6 +13,9 @@ test("peyUiStepForKey maps server keys without off-by-one", () => {
   assert.equal(peyUiStepForKey("webhook"), 2);
   assert.equal(peyUiStepForKey("verificar"), 3);
   assert.equal(peyUiStepForKey("verificar", true), 4);
+  // Display badges / header: API key = paso 1, CLABE = paso 2
+  assert.equal(peyUiStepForKey("api_key") + 1, 1);
+  assert.equal(peyUiStepForKey("clabe") + 1, 2);
 });
 
 test("peyStepFromOnboarding uses current key not array index", () => {

@@ -146,3 +146,56 @@ async def test_employee_can_sell_on_credit_when_can_sell(client: AsyncClient) ->
     )
     assert sale.status_code == 201, sale.text
     assert sale.json()["payment_method"] == "credit"
+
+
+async def test_credit_sale_decrements_stock(client: AsyncClient) -> None:
+    owner = await register_owner(client, email="credit-stock@example.com")
+    token = owner["access_token"]
+    stall, product, session = await _scenario(client, token)
+    due = (date.today() + timedelta(days=1)).isoformat()
+
+    before = await client.get(
+        f"/api/v1/stock?stall_id={stall['id']}&product_id={product['id']}",
+        headers=auth_headers(token),
+    )
+    assert before.status_code == 200, before.text
+    qty_before = before.json()[0]["quantity"]
+    assert qty_before == 20
+
+    sale = await client.post(
+        "/api/v1/sales",
+        json={
+            "stall_id": stall["id"],
+            "day_session_id": session["id"],
+            "items": [{"product_id": product["id"], "quantity": 3}],
+            "amount_received_cents": 0,
+            "payment_method": "credit",
+            "credit": {"customer_name": "Vecina", "due_date": due},
+            "idempotency_key": str(uuid.uuid4()),
+        },
+        headers=auth_headers(token),
+    )
+    assert sale.status_code == 201, sale.text
+    assert sale.json()["payment_method"] == "credit"
+    assert sale.json()["total_cents"] == 13500
+
+    after = await client.get(
+        f"/api/v1/stock?stall_id={stall['id']}&product_id={product['id']}",
+        headers=auth_headers(token),
+    )
+    assert after.status_code == 200, after.text
+    assert after.json()[0]["quantity"] == qty_before - 3
+
+    credits = await client.get(
+        "/api/v1/credits?status=pending",
+        headers=auth_headers(token),
+    )
+    assert credits.status_code == 200
+    assert any(row["sale_id"] == sale.json()["id"] for row in credits.json())
+
+    preview = await client.get(
+        f"/api/v1/cash-cuts/preview?day_session_id={session['id']}",
+        headers=auth_headers(token),
+    )
+    assert preview.status_code == 200
+    assert preview.json()["expected_cash_cents"] == 10000
