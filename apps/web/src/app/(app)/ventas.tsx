@@ -27,7 +27,9 @@ import {
 import { corteExpectedBreakdown } from "@/logic/corteBreakdown";
 import {
   formatSaleTime,
+  creditStatusLabel,
   isFiadoSale,
+  isCreditPending,
   isPorConciliar,
   lastDaysBounds,
   matchesSalesListFilter,
@@ -36,6 +38,7 @@ import {
   saleStatusLabel,
   salesHeaderTotals,
   salesPeriodBounds,
+  salesSummaryFromTransactions,
   type SalesListFilter,
   type SalesPeriod,
 } from "@/logic/salesPeriod";
@@ -72,6 +75,9 @@ export default function SalesScreen() {
   const [cuts, setCuts] = useState<CashCutOut[]>([]);
   const [summary, setSummary] = useState<ReportSummaryOut | null>(null);
   const [cutPreview, setCutPreview] = useState<CashCutPreviewOut | null>(null);
+  const [cutSalesSummary, setCutSalesSummary] = useState<
+    ReturnType<typeof salesSummaryFromTransactions> | null
+  >(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [customer, setCustomer] = useState("");
@@ -155,15 +161,27 @@ export default function SalesScreen() {
         const sessions = await mesa.sessions(resolvedStallId);
         const open = sessions.find(isDayOpen);
         if (open) {
-          setCutPreview(await mesa.cashCutPreview(open.id));
+          const [preview, sessionSales] = await Promise.all([
+            mesa.cashCutPreview(open.id).catch(() => null),
+            mesa
+              .salesPaged(undefined, { daySessionId: open.id, pageSize: 200, max: 2000 })
+              .catch(() => null),
+          ]);
+          setCutPreview(preview);
+          setCutSalesSummary(
+            sessionSales ? salesSummaryFromTransactions(sessionSales) : null,
+          );
         } else {
           setCutPreview(null);
+          setCutSalesSummary(null);
         }
       } catch {
         setCutPreview(null);
+        setCutSalesSummary(null);
       }
     } else {
       setCutPreview(null);
+      setCutSalesSummary(null);
     }
   }, [period, chartDays, profile?.employee?.default_stall_id, stallId]);
 
@@ -204,7 +222,10 @@ export default function SalesScreen() {
 
   const countedCents = pesosToCents(counted);
   const expectedCash = cutPreview?.expected_cash_cents ?? 0;
-  const expectedCodi = cutPreview?.expected_codi_cents ?? 0;
+  const expectedCodi =
+    cutPreview?.expected_codi_cents ?? cutSalesSummary?.codi_cents ?? 0;
+  const porConciliarCents =
+    cutPreview?.por_conciliar_cents ?? cutSalesSummary?.por_conciliar_cents ?? 0;
   const corteBreakdown = corteExpectedBreakdown(
     cutPreview?.opening_cash_cents ?? 0,
     cutPreview?.today_cash_cents ?? 0,
@@ -212,7 +233,11 @@ export default function SalesScreen() {
     expectedCash,
   );
   const pendingCreditsCents = useMemo(
-    () => credits.reduce((sum, credit) => sum + (credit.status === "pending" ? credit.amount_cents : 0), 0),
+    () =>
+      credits.reduce(
+        (sum, credit) => sum + (isCreditPending(credit.status) ? credit.amount_cents : 0),
+        0,
+      ),
     [credits],
   );
   const visibleSales = useMemo(
@@ -520,9 +545,9 @@ export default function SalesScreen() {
               <Card key={credit.id}>
                 <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>{credit.customer_name}</Text>
                 <Text style={[typography.caption, { color: color.muted }]}>
-                  {formatCents(credit.amount_cents)} · {credit.status} · {credit.due_date}
+                  {formatCents(credit.amount_cents)} · {creditStatusLabel(credit.status)} · {credit.due_date}
                 </Text>
-                {credit.status !== "paid" ? (
+                {creditStatusLabel(credit.status) !== "Cobrado" ? (
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[8] }}>
                     <ActionButton label="Cobrar efectivo" onPress={() => pay(credit.id, "cash")} />
                     <ActionButton tone="outline" label="Cobrar CoDi" onPress={() => pay(credit.id, "codi")} />
@@ -595,6 +620,11 @@ export default function SalesScreen() {
                   <Money cents={expectedCodi} size="h2" />
                 </View>
               </View>
+              {cutPreview || cutSalesSummary ? (
+                <Text style={[typography.body, { color: color.ink, marginTop: space[8] }]}>
+                  {`Por conciliar: ${formatCents(porConciliarCents)}`}
+                </Text>
+              ) : null}
               {cutPreview ? (
                 <View style={{ marginTop: space[12], gap: space[8] }}>
                   <Text

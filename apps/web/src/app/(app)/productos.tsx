@@ -10,6 +10,7 @@ import { PRODUCT_ARCHIVE_SUPPORTED, productRemoved } from "@/logic/capabilities"
 import { hapticError, hapticLight, hapticSuccess } from "@/logic/haptics";
 import { pickCompressedSquarePhoto, takeCompressedSquarePhoto } from "@/logic/image";
 import { pesosToCents } from "@/logic/money";
+import { isHiddenOwnerProduct, ownerCatalogProducts } from "@/logic/sellableProducts";
 import { formatStockLabel } from "@/logic/text";
 import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState } from "@/ui/ErrorState";
@@ -34,6 +35,7 @@ export default function ProductsScreen() {
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
   const [filterCategory, setFilterCategory] = useState("Todo");
+  const [showHidden, setShowHidden] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(Boolean(params.nuevo));
   const [menuFor, setMenuFor] = useState<ProductOut | null>(null);
   const [name, setName] = useState("");
@@ -127,7 +129,7 @@ export default function ProductsScreen() {
     return Array.from(set);
   }, [products]);
 
-  const visible = useMemo(() => {
+  const matchingProducts = useMemo(() => {
     const q = query.trim().toLowerCase();
     return products.filter((product) => {
       if (q && !product.name.toLowerCase().includes(q)) return false;
@@ -135,6 +137,17 @@ export default function ProductsScreen() {
       return true;
     });
   }, [products, query, filterCategory]);
+  const hiddenCount = useMemo(
+    () => matchingProducts.filter(isHiddenOwnerProduct).length,
+    [matchingProducts],
+  );
+  const visible = useMemo(
+    () =>
+      isOwner
+        ? ownerCatalogProducts(matchingProducts, showHidden)
+        : matchingProducts.filter((product) => !product.archived_at),
+    [isOwner, matchingProducts, showHidden],
+  );
 
   async function applyPhoto(result: Awaited<ReturnType<typeof pickCompressedSquarePhoto>>) {
     if (!result.ok) {
@@ -401,6 +414,18 @@ export default function ProductsScreen() {
                 );
               })}
             </ScrollView>
+
+            {isOwner && hiddenCount > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Ocultos (${hiddenCount}), ${showHidden ? "ocultar" : "mostrar"}`}
+                onPress={() => setShowHidden((current) => !current)}
+                style={{ minHeight: 44, justifyContent: "center" }}>
+                <Text style={[typography.caption, { color: color.muted }]}>
+                  {`Ocultos (${hiddenCount}) · ${showHidden ? "Ocultar" : "Mostrar"}`}
+                </Text>
+              </Pressable>
+            ) : null}
 
             {products.length > 0 ? (
               <Text style={[typography.caption, { color: color.muted }]}>

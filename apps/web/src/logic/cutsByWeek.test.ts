@@ -50,6 +50,14 @@ test("groupCutsByWeek agrupa domingo y lunes en semanas distintas", () => {
   assert.deepEqual(weekOfMonday!.daysWithoutCut, ["2026-12-08"]);
 });
 
+test("groupCutsByWeek incluye días con ventas aunque esa semana no tenga cortes", () => {
+  const weeks = groupCutsByWeek([], TZ, ["2026-12-11"]);
+
+  assert.equal(weeks.length, 1);
+  assert.equal(weeks[0]?.weekStartYmd, "2026-12-07");
+  assert.deepEqual(weeks[0]?.daysWithoutCut, ["2026-12-11"]);
+});
+
 test("differencePill", () => {
   assert.deepEqual(differencePill(0), { label: "Cuadra", tone: "ok" });
   assert.equal(differencePill(-150).tone, "danger");

@@ -25,6 +25,8 @@ class ExpectedCents:
     cash: int
     codi: int
     card: int
+    por_conciliar_cents: int
+    por_conciliar_count: int
     # Net cash movement on the business-local calendar day (excludes opening).
     today_cash_cents: int
     # Net cash movement in this session before today (excludes opening).
@@ -146,6 +148,19 @@ async def compute_expected_cents(
         )
         return int(total or 0)
 
+    pending_codi = (
+        await db.execute(
+            select(
+                func.count(Sale.id),
+                func.coalesce(func.sum(Sale.total_cents), 0),
+            ).where(
+                Sale.day_session_id == session.id,
+                Sale.payment_method == "codi",
+                func.lower(Sale.status).in_(("pending", "por_conciliar", "unreconciled")),
+            )
+        )
+    ).one()
+
     full_movement = await _session_cash_movement(
         db, session, window_end=window_end
     )
@@ -172,6 +187,8 @@ async def compute_expected_cents(
         cash=session.opening_cash_cents + full_movement,
         codi=await _paid_total("codi"),
         card=await _paid_total("card"),
+        por_conciliar_cents=int(pending_codi[1]),
+        por_conciliar_count=int(pending_codi[0]),
         today_cash_cents=today_cash,
         prior_cash_cents=prior_cash,
     )

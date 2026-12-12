@@ -198,6 +198,8 @@ export type CashCutOut = {
 export type CashCutPreviewOut = {
   expected_cash_cents: number;
   expected_codi_cents: number;
+  por_conciliar_cents: number;
+  por_conciliar_count: number;
   expected_card_cents: number;
   opening_cash_cents: number;
   /** Net cash movement today (excludes fondo). */

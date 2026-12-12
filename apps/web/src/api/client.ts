@@ -382,10 +382,17 @@ export const mesa = {
   },
   sales(
     stallId?: string,
-    opts?: { dateFrom?: string; dateTo?: string; limit?: number; offset?: number },
+    opts?: {
+      dateFrom?: string;
+      dateTo?: string;
+      daySessionId?: string;
+      limit?: number;
+      offset?: number;
+    },
   ) {
     const params = new URLSearchParams();
     if (stallId) params.set("stall_id", stallId);
+    if (opts?.daySessionId) params.set("day_session_id", opts.daySessionId);
     if (opts?.dateFrom) params.set("date_from", opts.dateFrom);
     if (opts?.dateTo) params.set("date_to", opts.dateTo);
     if (opts?.limit != null) params.set("limit", String(clampSalesLimit(opts.limit)));
@@ -396,7 +403,13 @@ export const mesa = {
   /** Página ventas hasta agotar o tope de seguridad (2 000). */
   async salesPaged(
     stallId?: string,
-    opts?: { dateFrom?: string; dateTo?: string; pageSize?: number; max?: number },
+    opts?: {
+      dateFrom?: string;
+      dateTo?: string;
+      daySessionId?: string;
+      pageSize?: number;
+      max?: number;
+    },
   ) {
     const pageSize = clampSalesLimit(opts?.pageSize ?? SALES_LIMIT_MAX);
     const max = opts?.max ?? 2000;
@@ -406,6 +419,7 @@ export const mesa = {
       const batch = await this.sales(stallId, {
         dateFrom: opts?.dateFrom,
         dateTo: opts?.dateTo,
+        daySessionId: opts?.daySessionId,
         limit: pageSize,
         offset,
       });
