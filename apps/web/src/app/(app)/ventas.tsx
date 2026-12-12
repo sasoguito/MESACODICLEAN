@@ -596,8 +596,11 @@ export default function SalesScreen() {
                 </View>
               </View>
               <View style={{ marginTop: space[12], gap: 2 }}>
-                <Text style={typography.caption}>Fiados por cobrar</Text>
-                <Money cents={pendingCreditsCents} size="h2" />
+                <Text
+                  accessibilityLabel={`Fiados por cobrar: ${formatCents(pendingCreditsCents)}`}
+                  style={[typography.label, { fontFamily: fontFamily.semibold }]}>
+                  {`Fiados por cobrar: ${formatCents(pendingCreditsCents)}`}
+                </Text>
                 <Text style={[typography.caption, { color: color.muted }]}>
                   No se suma al efectivo esperado hasta cobrarlos
                 </Text>

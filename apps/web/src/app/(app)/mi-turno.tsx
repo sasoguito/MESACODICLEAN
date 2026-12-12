@@ -1,3 +1,4 @@
+import * as Clipboard from "expo-clipboard";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Linking, Pressable, ScrollView, Text, View } from "react-native";
@@ -5,7 +6,9 @@ import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { ApiError, mesa } from "@/api/client";
 import type { AttendanceOut } from "@/api/types";
 import { useSession } from "@/auth/session";
+import { attendanceStatusLabel, formatAttendanceTime } from "@/logic/attendanceLabel";
 import { formatDayLabel } from "@/logic/dayLabel";
+import { hapticSuccess } from "@/logic/haptics";
 import { maskEmployeeCode } from "@/logic/maskSecret";
 import { mxYmd } from "@/logic/salesPeriod";
 import { rules } from "@/logic/rules";
@@ -19,6 +22,7 @@ export default function MyShiftScreen() {
   const [notice, setNotice] = useState("");
   const [coverageUrl, setCoverageUrl] = useState<string | null>(null);
   const [codeVisible, setCodeVisible] = useState(false);
+  const timezone = profile?.business.timezone || "America/Mexico_City";
 
   const load = useCallback(() => {
     let alive = true;
@@ -46,7 +50,7 @@ export default function MyShiftScreen() {
     try {
       // Siempre el día local México; evita el desfase UTC del servidor (F23 / B10).
       const row = await mesa.checkIn(mxYmd());
-      setNotice(`Llegada registrada (${row.status}).`);
+      setNotice(`Llegada registrada (${attendanceStatusLabel(row.status)}).`);
       const response = await mesa.attendance();
       setItems(
         profile?.employee?.id
@@ -79,6 +83,14 @@ export default function MyShiftScreen() {
     }
   }
 
+  async function copyCode() {
+    const code = profile?.employee?.code;
+    if (!code) return;
+    await Clipboard.setStringAsync(code);
+    setNotice("Código copiado.");
+    void hapticSuccess();
+  }
+
   async function exit() {
     await signOut();
     router.replace("/login");
@@ -97,15 +109,24 @@ export default function MyShiftScreen() {
             }`}
           </Muted>
           {profile?.employee?.code ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={codeVisible ? "Ocultar código" : "Mostrar código"}
-              onPress={() => setCodeVisible((current) => !current)}
-              style={{ minHeight: 44, justifyContent: "center" }}>
-              <Text style={{ fontFamily: font.semibold, color: rules.ink }}>
-                {codeVisible ? "Ocultar código" : "Mostrar código"}
-              </Text>
-            </Pressable>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={codeVisible ? "Ocultar código" : "Mostrar código"}
+                onPress={() => setCodeVisible((current) => !current)}
+                style={{ minHeight: 44, justifyContent: "center" }}>
+                <Text style={{ fontFamily: font.semibold, color: rules.ink }}>
+                  {codeVisible ? "Ocultar código" : "Mostrar código"}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Copiar código"
+                onPress={() => void copyCode()}
+                style={{ minHeight: 44, justifyContent: "center" }}>
+                <Text style={{ fontFamily: font.semibold, color: rules.ink }}>Copiar</Text>
+              </Pressable>
+            </View>
           ) : null}
         </View>
         {profile?.user.role === "employee" ? (
@@ -126,7 +147,13 @@ export default function MyShiftScreen() {
             <Text style={{ fontFamily: font.semibold, color: rules.ink }}>
               {formatDayLabel(item.work_date)}
             </Text>
-            <Muted>{`${item.status}${item.checked_in_at ? ` · llegada ${item.checked_in_at}` : ""}`}</Muted>
+            <Muted>
+              {`${attendanceStatusLabel(item.status)}${
+                item.checked_in_at
+                  ? ` · llegada ${formatAttendanceTime(item.checked_in_at, timezone)}`
+                  : ""
+              }`}
+            </Muted>
           </Card>
         ))}
         <ActionButton tone="outline" label="Cerrar sesión" onPress={exit} />

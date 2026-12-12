@@ -74,6 +74,11 @@ export default function EmployeesScreen() {
   const [editing, setEditing] = useState<EmployeeOut | null>(null);
   const [editPerms, setEditPerms] = useState<EmployeePermissionsDraft | null>(null);
   const [editTrusted, setEditTrusted] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editNickname, setEditNickname] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editPhoto, setEditPhoto] = useState<string | null>(null);
+  const [editCodeVisible, setEditCodeVisible] = useState(false);
   const [savingPerms, setSavingPerms] = useState(false);
   const [confirmBaja, setConfirmBaja] = useState(false);
   const [deactivating, setDeactivating] = useState(false);
@@ -168,6 +173,11 @@ export default function EmployeesScreen() {
     const perms = permissionsFromEmployee(employee);
     setEditPerms(perms);
     setEditTrusted(employee.is_trusted);
+    setEditName(employee.full_name);
+    setEditNickname(employee.nickname);
+    setEditPhone(employee.phone);
+    setEditPhoto(employee.photo_url);
+    setEditCodeVisible(false);
   }
 
   function closeEditSheet() {
@@ -176,16 +186,31 @@ export default function EmployeesScreen() {
     setConfirmBaja(false);
     setSavingPerms(false);
     setDeactivating(false);
+    setEditCodeVisible(false);
   }
 
-  async function savePermissions() {
+  async function saveEmployeeEdits() {
     if (!editing || !editPerms || savingPerms) return;
-    const patch = permissionsPatch(permissionsFromEmployee(editing), {
+    const normalized = normalizeMxPhone(editPhone);
+    if (editName.trim().length < 2 || editNickname.trim().length < 2) {
+      return setError("Nombre y apodo necesitan 2 letras.");
+    }
+    if (!normalized) return setError("El teléfono debe tener 10 dígitos.");
+
+    const profilePatch: Record<string, unknown> = {};
+    if (editName.trim() !== editing.full_name) profilePatch.full_name = editName.trim();
+    if (editNickname.trim() !== editing.nickname) profilePatch.nickname = editNickname.trim();
+    if (normalized !== editing.phone) profilePatch.phone = normalized;
+    if ((editPhoto || null) !== (editing.photo_url || null)) {
+      profilePatch.photo_url = editPhoto;
+    }
+    const perms = permissionsPatch(permissionsFromEmployee(editing), {
       ...editPerms,
       is_trusted: editTrusted,
     });
-    if (!patch) {
-      setNotice("Sin cambios en permisos.");
+    const patch = { ...profilePatch, ...(perms ?? {}) };
+    if (Object.keys(patch).length === 0) {
+      setNotice("Sin cambios.");
       return;
     }
     setSavingPerms(true);
@@ -193,15 +218,25 @@ export default function EmployeesScreen() {
     try {
       await mesa.updateEmployee(editing.id, patch);
       await fetchLists();
-      setNotice(`Permisos de ${editing.nickname} actualizados.`);
+      setNotice(`${editNickname.trim()} actualizado.`);
       void hapticSuccess();
       closeEditSheet();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudieron guardar los permisos.");
+      setError(err instanceof ApiError ? err.message : "No se pudo guardar el empleado.");
       void hapticError();
     } finally {
       setSavingPerms(false);
     }
+  }
+
+  async function pickEditPhoto() {
+    const result = await pickCompressedSquarePhoto();
+    if (!result.ok) {
+      if (result.reason === "cancel") return;
+      return setError(result.message);
+    }
+    setError("");
+    setEditPhoto(result.dataUrl);
   }
 
   async function deactivateEmployee() {
@@ -507,14 +542,78 @@ export default function EmployeesScreen() {
         visible={Boolean(editing && editPerms)}
         onClose={closeEditSheet}
         title={editing ? `Editar · ${editing.nickname}` : "Editar empleado"}
-        accessibilityLabel="Editar permisos o dar de baja"
-        onEnter={() => void savePermissions()}>
+        accessibilityLabel="Editar empleado o dar de baja"
+        onEnter={() => void saveEmployeeEdits()}>
         {error && editing ? <Banner tone="error" text={error} /> : null}
         {editing ? (
-          <Text style={[typography.body, { color: color.muted }]}>
-            {editing.full_name} · {editing.code}
-          </Text>
+          <View style={{ gap: space[8] }}>
+            <Text style={[typography.caption, { color: color.muted }]}>Código</Text>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: space[8],
+                padding: space[12],
+                borderRadius: radius.control,
+                backgroundColor: color.surface,
+              }}>
+              <Text
+                style={[typography.label, { flex: 1, fontFamily: fontFamily.semibold }]}
+                selectable={editCodeVisible}>
+                {editCodeVisible ? editing.code : maskEmployeeCode(editing.code)}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={editCodeVisible ? "Ocultar código" : "Mostrar código"}
+                onPress={() => setEditCodeVisible((current) => !current)}
+                style={{
+                  minHeight: 44,
+                  paddingHorizontal: space[12],
+                  borderRadius: radius.control,
+                  borderWidth: 1,
+                  borderColor: color.line,
+                  backgroundColor: color.bg,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}>
+                <Text style={[typography.caption, { color: color.ink }]}>
+                  {editCodeVisible ? "Ocultar" : "Mostrar"}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Copiar código"
+                onPress={() => void copyCode(editing)}
+                style={{
+                  minHeight: 44,
+                  paddingHorizontal: space[12],
+                  borderRadius: radius.control,
+                  borderWidth: 1,
+                  borderColor: color.line,
+                  backgroundColor: color.bg,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexDirection: "row",
+                  gap: space[4],
+                }}>
+                <Ionicons name="copy-outline" size={16} color={color.ink} />
+                <Text style={[typography.caption, { color: color.ink }]}>Copiar</Text>
+              </Pressable>
+            </View>
+          </View>
         ) : null}
+        <Field label="Nombre" value={editName} onChangeText={setEditName} />
+        <Field label="Apodo" value={editNickname} onChangeText={setEditNickname} />
+        <Field
+          label="Teléfono"
+          keyboardType="phone-pad"
+          value={editPhone}
+          onChangeText={setEditPhone}
+        />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space[12] }}>
+          <Avatar photoUrl={editPhoto} name={editNickname || editName || "?"} size={56} />
+          <ActionButton tone="outline" label="Cambiar foto" onPress={() => void pickEditPhoto()} />
+        </View>
         <Text style={[typography.label, { marginTop: space[4] }]}>Permisos</Text>
         {editPerms ? (
           <>
@@ -537,8 +636,8 @@ export default function EmployeesScreen() {
           </>
         ) : null}
         <ActionButton
-          label={savingPerms ? "Guardando…" : "Guardar permisos"}
-          onPress={() => void savePermissions()}
+          label={savingPerms ? "Guardando…" : "Guardar cambios"}
+          onPress={() => void saveEmployeeEdits()}
         />
         <View
           style={{
