@@ -18,7 +18,7 @@ import { ActionButton, Field, Segments } from "@/ui/ui";
 import { Money } from "@/ui/Money";
 import { color, fontFamily, radius, size, space, type as typography } from "@/ui/theme";
 
-type PayMethod = "efectivo" | "codi";
+type PayMethod = "efectivo" | "codi" | "fiado";
 
 type CacheEntry = {
   at: number;
@@ -40,6 +40,7 @@ export function PaySheet({
   onChangeReceived,
   onChargeCash,
   onChargeCodi,
+  onChargeCredit,
   onBack,
   codiBlockNonce = 0,
 }: {
@@ -48,6 +49,11 @@ export function PaySheet({
   onChangeReceived: (value: string) => void;
   onChargeCash: () => void | Promise<void>;
   onChargeCodi: () => void | Promise<void>;
+  onChargeCredit: (input: {
+    customer_name: string;
+    due_date: string;
+    customer_phone?: string;
+  }) => void | Promise<void>;
   /** Cierra la hoja sin vaciar el carrito ni tocar la clave de idempotencia. */
   onBack: () => void;
   /** Se incrementa tras un fallo CoDi para re-evaluar el cooldown. */
@@ -68,6 +74,12 @@ export function PaySheet({
     businessPeyStatus === "pending_clabe" ||
     businessPeyStatus === "disconnected";
   const [method, setMethod] = useState<PayMethod>("efectivo");
+  const [creditName, setCreditName] = useState("");
+  const [creditPhone, setCreditPhone] = useState("");
+  const [creditDue, setCreditDue] = useState(() =>
+    new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+  );
+  const [creditError, setCreditError] = useState("");
   const [readiness, setReadiness] = useState<CodiReadiness | null>(null);
   const [onboardingErrorStatus, setOnboardingErrorStatus] = useState<number | null>(null);
   const [checking, setChecking] = useState(!profileSettlesCodi);
@@ -102,6 +114,24 @@ export function PaySheet({
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [method]);
+
+  function submitCredit() {
+    const name = creditName.trim();
+    if (name.length < 2) {
+      setCreditError("Escribe el nombre de quien queda a deber.");
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(creditDue)) {
+      setCreditError("La fecha es AAAA-MM-DD.");
+      return;
+    }
+    setCreditError("");
+    void onChargeCredit({
+      customer_name: name,
+      due_date: creditDue,
+      customer_phone: creditPhone.trim() || undefined,
+    });
+  }
 
   useEffect(() => {
     let alive = true;
@@ -193,6 +223,7 @@ export function PaySheet({
         options={[
           { id: "efectivo", label: "Efectivo" },
           { id: "codi", label: "CoDi" },
+          { id: "fiado", label: "Fiado" },
         ]}
         onChange={setMethod}
       />
@@ -267,6 +298,41 @@ export function PaySheet({
           ) : null}
           <ActionButton label={`Cobrar ${formatCents(total)}`} onPress={onChargeCash} />
         </>
+      ) : method === "fiado" ? (
+        <View style={{ gap: sheetGap }}>
+          <Text style={[typography.caption, { color: color.muted }]}>
+            No entra efectivo hoy. Queda por cobrar en Fiados.
+          </Text>
+          <Field
+            label="Nombre del cliente"
+            value={creditName}
+            onChangeText={(value) => {
+              setCreditName(value);
+              setCreditError("");
+            }}
+            placeholder="Doña Lupita"
+          />
+          <Field
+            label="Teléfono (opcional)"
+            keyboardType="phone-pad"
+            value={creditPhone}
+            onChangeText={setCreditPhone}
+            placeholder="+52 …"
+          />
+          <Field
+            label="Fecha compromiso"
+            value={creditDue}
+            onChangeText={(value) => {
+              setCreditDue(value);
+              setCreditError("");
+            }}
+            placeholder="AAAA-MM-DD"
+          />
+          {creditError ? (
+            <Text style={[typography.caption, { color: color.danger }]}>{creditError}</Text>
+          ) : null}
+          <ActionButton label={`Anotar fiado ${formatCents(total)}`} onPress={submitCredit} />
+        </View>
       ) : (
         <View style={{ gap: sheetGap }}>
           {checking ? (

@@ -4,7 +4,14 @@ import { useCallback, useEffect, useMemo, useState, type ComponentProps } from "
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
-import type { CashCutOut, PeyOnboardingStatus, ReportSummaryOut, SaleOut, StallOut } from "@/api/types";
+import type {
+  CashCutOut,
+  CreditOut,
+  PeyOnboardingStatus,
+  ReportSummaryOut,
+  SaleOut,
+  StallOut,
+} from "@/api/types";
 import { useSession } from "@/auth/session";
 import { WeeklyCutsPanel } from "@/features/sales/WeeklyCutsPanel";
 import { blockState } from "@/logic/blockState";
@@ -45,6 +52,7 @@ export default function HomeScreen() {
   const [report, setReport] = useState<ReportSummaryOut | null>(null);
   const [onboarding, setOnboarding] = useState<PeyOnboardingStatus | null>(null);
   const [cuts, setCuts] = useState<CashCutOut[]>([]);
+  const [pendingCreditsCents, setPendingCreditsCents] = useState(0);
   const [stalls, setStalls] = useState<StallOut[]>([]);
   const [saleYmds, setSaleYmds] = useState<string[]>([]);
   const [weekSales, setWeekSales] = useState<SaleOut[]>([]);
@@ -89,13 +97,17 @@ export default function HomeScreen() {
       (err: unknown) => ({ ok: false as const, err }),
     );
 
-    const [peyResult, stallsResult, weekResult, monthResult, todayResult] = await Promise.all([
+    const [peyResult, stallsResult, creditsResult, weekResult, monthResult, todayResult] = await Promise.all([
       mesa.onboarding().then(
         (status) => ({ ok: true as const, status }),
         (err: unknown) => ({ ok: false as const, err }),
       ),
       mesa.stalls().then(
         (list) => ({ ok: true as const, list }),
+        (err: unknown) => ({ ok: false as const, err }),
+      ),
+      mesa.credits("pending").then(
+        (list: CreditOut[]) => ({ ok: true as const, list }),
         (err: unknown) => ({ ok: false as const, err }),
       ),
       mesa
@@ -190,7 +202,9 @@ export default function HomeScreen() {
           total += sale.total_cents;
           const method = (sale.payment_method ?? "").toLowerCase();
           if (method.includes("codi")) codi += sale.total_cents;
-          else cash += sale.total_cents;
+          else if (method.includes("cash") || method.includes("efectivo") || method.includes("card")) {
+            cash += sale.total_cents;
+          }
           const status = sale.status.trim().toLowerCase();
           if (status.includes("conciliar") || status === "pending" || status === "pending_codi") {
             porConciliarCount += 1;
@@ -223,6 +237,14 @@ export default function HomeScreen() {
           ? reportResult.err.message
           : "No se pudieron cargar las ventas de hoy.",
       );
+    }
+
+    if (creditsResult.ok) {
+      setPendingCreditsCents(
+        creditsResult.list.reduce((sum, credit) => sum + credit.amount_cents, 0),
+      );
+    } else {
+      setPendingCreditsCents(0);
     }
 
     if (cutsResult.ok) {
@@ -426,6 +448,10 @@ export default function HomeScreen() {
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={typography.caption}>CoDi</Text>
                   <Money cents={report.sales.codi_cents} size="label" />
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={typography.caption}>Fiados por cobrar</Text>
+                  <Money cents={pendingCreditsCents} size="label" />
                 </View>
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={typography.caption}>Utilidad</Text>

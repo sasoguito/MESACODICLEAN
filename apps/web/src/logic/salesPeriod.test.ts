@@ -36,6 +36,7 @@ test("isPorConciliar / paymentMethodIcon / formatSaleTime", () => {
   assert.equal(paymentMethodLabel("cash"), "Efectivo");
   assert.equal(paymentMethodLabel("CoDi"), "CoDi");
   assert.equal(paymentMethodLabel("tarjeta"), "Tarjeta");
-  assert.equal(paymentMethodLabel("fiado"), "Otro");
+  assert.equal(paymentMethodLabel("fiado"), "Fiado");
+  assert.equal(paymentMethodLabel("credit"), "Fiado");
   assert.match(formatSaleTime("2026-03-15T18:30:00.000Z"), /^\d{2}:\d{2}$/);
 });

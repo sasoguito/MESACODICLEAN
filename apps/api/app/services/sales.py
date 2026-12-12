@@ -18,6 +18,7 @@ from app.api.v1.access import (
     get_stall_or_404,
 )
 from app.models.business import Business
+from app.models.credit import Credit
 from app.models.day_session import DaySession
 from app.models.inventory_movement import InventoryMovement
 from app.models.product import Product
@@ -39,12 +40,21 @@ def _request_hash(payload: SaleCreateRequest) -> str:
             key=lambda item: str(item.product_id),
         )
     ]
+    credit = None
+    if payload.credit is not None:
+        credit = {
+            "customer_name": payload.credit.customer_name,
+            "due_date": payload.credit.due_date.isoformat(),
+            "note": payload.credit.note,
+            "customer_phone": payload.credit.customer_phone,
+        }
     canonical = {
-        "payment_method": "cash",
+        "payment_method": payload.payment_method,
         "stall_id": str(payload.stall_id),
         "day_session_id": str(payload.day_session_id),
         "items": items,
         "amount_received_cents": payload.amount_received_cents,
+        "credit": credit,
         "client_created_at": (
             payload.client_created_at.isoformat()
             if payload.client_created_at is not None
@@ -110,11 +120,17 @@ async def create_cash_sale(
     force_offline: bool | None = None,
 ) -> tuple[Sale, bool]:
     offline = payload.offline if force_offline is None else force_offline
+    if payload.payment_method == "codi":
+        raise HTTPException(
+            status_code=422,
+            detail="METODO_CODI_USA_INTENT",
+        )
     if offline and payload.client_created_at is None:
         raise HTTPException(
             status_code=422,
             detail="CLIENT_CREATED_AT_REQUERIDO",
         )
+    payment_method = payload.payment_method
     request_hash = _request_hash(payload)
 
     business = await db.scalar(
@@ -137,7 +153,7 @@ async def create_cash_sale(
         enforce_employee_stall(principal, existing.stall_id)
         enforce_employee_permission(principal, "can_sell", "SIN_PERMISO_VENTA")
         if (
-            existing.payment_method != "cash"
+            existing.payment_method != payment_method
             or existing.request_hash != request_hash
         ):
             raise HTTPException(
@@ -236,12 +252,17 @@ async def create_cash_sale(
         total_cents += line_total
         lines.append((product, item.quantity, line_total))
 
-    if payload.amount_received_cents < total_cents:
-        raise HTTPException(
-            status_code=422,
-            detail="PAGO_INSUFICIENTE",
-        )
-    change_cents = payload.amount_received_cents - total_cents
+    if payment_method == "credit":
+        amount_received_cents = 0
+        change_cents = 0
+    else:
+        if payload.amount_received_cents < total_cents:
+            raise HTTPException(
+                status_code=422,
+                detail="PAGO_INSUFICIENTE",
+            )
+        amount_received_cents = payload.amount_received_cents
+        change_cents = amount_received_cents - total_cents
 
     last_folio_number = await db.scalar(
         select(func.max(Sale.folio_number)).where(
@@ -260,10 +281,10 @@ async def create_cash_sale(
         folio=folio,
         folio_number=folio_number,
         status="paid",
-        payment_method="cash",
+        payment_method=payment_method,
         subtotal_cents=total_cents,
         total_cents=total_cents,
-        amount_received_cents=payload.amount_received_cents,
+        amount_received_cents=amount_received_cents,
         change_cents=change_cents,
         idempotency_key=payload.idempotency_key,
         request_hash=request_hash,
@@ -285,6 +306,21 @@ async def create_cash_sale(
 
     db.add(sale)
     await db.flush()
+
+    if payment_method == "credit" and payload.credit is not None:
+        db.add(
+            Credit(
+                business_id=principal.business_id,
+                stall_id=session.stall_id,
+                sale_id=sale.id,
+                customer_name=payload.credit.customer_name,
+                customer_phone=payload.credit.customer_phone,
+                amount_cents=total_cents,
+                due_date=payload.credit.due_date,
+                note=payload.credit.note,
+                status="pending",
+            )
+        )
 
     day = local_day(business.timezone)
     for product, quantity, _line_total in lines:
@@ -324,7 +360,7 @@ async def create_cash_sale(
         )
         if (
             replay is not None
-            and replay.payment_method == "cash"
+            and replay.payment_method == payment_method
             and replay.request_hash == request_hash
         ):
             return replay, False

@@ -4,11 +4,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import Principal
 from app.models.cash_cut import CashCut
+from app.models.credit import Credit
 from app.models.day_session import DaySession
 from app.models.expense import Expense
 from app.models.sale import Sale
@@ -42,6 +43,24 @@ async def compute_expected_cents(
     cash_sales = await _paid_total("cash")
     codi_sales = await _paid_total("codi")
     card_sales = await _paid_total("card")
+    # Credit sales never enter expected cash; cash collections of fiados do.
+    cash_credit_collections = int(
+        await db.scalar(
+            select(func.coalesce(func.sum(Credit.amount_cents), 0)).where(
+                Credit.business_id == session.business_id,
+                Credit.status == "paid",
+                Credit.collected_payment_method == "cash",
+                Credit.paid_at.is_not(None),
+                Credit.paid_at >= session.created_at,
+                Credit.paid_at <= window_end,
+                or_(
+                    Credit.stall_id == session.stall_id,
+                    Credit.stall_id.is_(None),
+                ),
+            )
+        )
+        or 0
+    )
 
     cash_expenses = int(
         await db.scalar(
@@ -69,7 +88,13 @@ async def compute_expected_cents(
     )
 
     return ExpectedCents(
-        cash=session.opening_cash_cents + cash_sales - cash_expenses - cash_refunds,
+        cash=(
+            session.opening_cash_cents
+            + cash_sales
+            + cash_credit_collections
+            - cash_expenses
+            - cash_refunds
+        ),
         codi=codi_sales,
         card=card_sales,
     )

@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -14,6 +14,20 @@ class SaleItemRequest(BaseModel):
     quantity: int = Field(ge=1, le=1000000)
 
 
+class CreditSaleDetails(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    customer_name: str = Field(min_length=2, max_length=120)
+    due_date: date
+    note: str | None = Field(default=None, max_length=500)
+    customer_phone: str | None = Field(default=None, max_length=32)
+
+    @field_validator("customer_name", "note", "customer_phone", mode="before")
+    @classmethod
+    def strip_text(cls, value: Any) -> Any:
+        return value.strip() if isinstance(value, str) else value
+
+
 class SaleCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -22,6 +36,8 @@ class SaleCreateRequest(BaseModel):
     items: list[SaleItemRequest] = Field(min_length=1, max_length=100)
     amount_received_cents: int = Field(ge=0, le=1000000000)
     idempotency_key: str = Field(min_length=8, max_length=64)
+    payment_method: Literal["cash", "codi", "credit"] = "cash"
+    credit: CreditSaleDetails | None = None
     client_created_at: datetime | None = None
     offline: bool = False
 
@@ -35,6 +51,13 @@ class SaleCreateRequest(BaseModel):
         product_ids = [item.product_id for item in self.items]
         if len(product_ids) != len(set(product_ids)):
             raise ValueError("Producto duplicado en la venta")
+        if self.payment_method == "credit":
+            if self.credit is None:
+                raise ValueError("credit requerido para payment_method=credit")
+            if self.amount_received_cents != 0:
+                raise ValueError("amount_received_cents debe ser 0 en fiado")
+        elif self.credit is not None:
+            raise ValueError("credit solo aplica con payment_method=credit")
         return self
 
 
