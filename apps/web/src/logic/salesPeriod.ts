@@ -91,19 +91,50 @@ export function isPorConciliar(sale: { status: string; payment_method?: string }
 
 export type SalesListFilter = "todas" | "pagadas" | "por_conciliar" | "fiado";
 
+export function isFiadoSale(sale: { payment_method?: string }): boolean {
+  const method = (sale.payment_method ?? "").toLowerCase();
+  return method.includes("credit") || method.includes("fiado");
+}
+
+/** Paid cash/CoDi/card only — excludes por conciliar and fiado from header totals. */
+export function isCountedInSalesTotal(sale: {
+  status: string;
+  payment_method?: string;
+}): boolean {
+  const status = sale.status.trim().toLowerCase();
+  if (status !== "paid") return false;
+  if (isPorConciliar(sale)) return false;
+  if (isFiadoSale(sale)) return false;
+  return true;
+}
+
 export function matchesSalesListFilter(
   sale: { status: string; payment_method?: string },
   filter: SalesListFilter,
 ): boolean {
   if (filter === "todas") return true;
-  if (filter === "fiado") {
-    const method = (sale.payment_method ?? "").toLowerCase();
-    return method.includes("credit") || method.includes("fiado");
-  }
+  if (filter === "fiado") return isFiadoSale(sale);
   if (filter === "por_conciliar") return isPorConciliar(sale);
-  // pagadas: cobradas y no pendientes de conciliar
+  // pagadas: cobradas y no pendientes de conciliar (fiado still matches this filter chip)
   const status = sale.status.trim().toLowerCase();
   return status === "paid" && !isPorConciliar(sale);
+}
+
+/** Header money/count: on Todas exclude por conciliar + fiado; other filters use visible rows. */
+export function salesHeaderTotals(
+  sales: { status: string; payment_method?: string; total_cents: number }[],
+  filter: SalesListFilter,
+): { count: number; total_cents: number; showPorConciliarSuffix: boolean } {
+  const visible = sales.filter((sale) => matchesSalesListFilter(sale, filter));
+  const counted =
+    filter === "todas" ? visible.filter(isCountedInSalesTotal) : visible;
+  let total = 0;
+  for (const sale of counted) total += sale.total_cents;
+  return {
+    count: counted.length,
+    total_cents: total,
+    showPorConciliarSuffix: filter === "todas" || filter === "pagadas",
+  };
 }
 
 export function paymentMethodIcon(

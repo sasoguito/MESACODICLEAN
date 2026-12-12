@@ -11,6 +11,11 @@ import { PagoConfirmadoCard } from "@/features/sell/PagoConfirmadoCard";
 import { isIntentPaid } from "@/features/sell/codiStatus";
 import { maskWebhookUrl } from "@/logic/maskSecret";
 import { refreshClabeThenOnboarding } from "@/logic/peyRefresh";
+import {
+  PEY_TOTAL_STEPS,
+  peyStepFromOnboarding,
+  peyUiStepForKey,
+} from "@/logic/peyWizardSteps";
 import { Sheet } from "@/ui/Sheet";
 import { SkeletonList } from "@/ui/SkeletonList";
 import { Toast } from "@/ui/Toast";
@@ -18,7 +23,7 @@ import { WizardProgress } from "@/ui/WizardProgress";
 import { ActionButton, BackButton, Banner, Field, Screen, Title } from "@/ui/ui";
 import { color, fontFamily, radius, space, type as typography } from "@/ui/theme";
 
-const TOTAL_STEPS = 5;
+const TOTAL_STEPS = PEY_TOTAL_STEPS;
 
 const TEST_NO_SALE_COPY =
   "La prueba de $0.01 solo valida tu conexión y no genera venta. Los cobros CoDi hechos desde Vender sí aparecen en Ventas y Corte.";
@@ -29,12 +34,7 @@ const CONFIRM_COPY =
 type PendingSave = "api_key" | "clabe" | "webhook";
 
 function stepFromOnboarding(next: PeyOnboardingStatus): number {
-  if (next.state === "vinculado") return TOTAL_STEPS - 1;
-  const current = next.steps.findIndex((item) => item.status === "current");
-  if (current >= 0) return current;
-  const lastDone = next.steps.map((item) => item.status).lastIndexOf("done");
-  if (lastDone >= 0) return Math.min(lastDone, TOTAL_STEPS - 1);
-  return 0;
+  return peyStepFromOnboarding(next);
 }
 
 export default function PeyWizardScreen() {
@@ -270,7 +270,8 @@ export default function PeyWizardScreen() {
             <View style={{ gap: space[8] }}>
               {guideSteps.map((item, index) => {
                 const done = item.status === "done" || status?.steps[index]?.status === "done";
-                const active = step === index;
+                const panelStep = peyUiStepForKey(item.key, Boolean(intent));
+                const active = step === panelStep;
                 return (
                   <Pressable
                     key={item.key}
@@ -279,7 +280,7 @@ export default function PeyWizardScreen() {
                     onPress={() => {
                       setError("");
                       stepPinnedRef.current = true;
-                      setStep(index);
+                      setStep(panelStep);
                     }}
                     style={{
                       flexDirection: "row",

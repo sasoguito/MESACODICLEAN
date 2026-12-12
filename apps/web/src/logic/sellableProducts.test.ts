@@ -3,9 +3,13 @@ import test from "node:test";
 
 import { isSellableCatalogProduct } from "./sellableProducts.ts";
 
-test("isSellableCatalogProduct hides junk and penny SKUs", () => {
+test("isSellableCatalogProduct keeps $0.01 demo SKUs; hides archived and named junk", () => {
   assert.equal(
     isSellableCatalogProduct({ name: "Papas", price_cents: 4500 }),
+    true,
+  );
+  assert.equal(
+    isSellableCatalogProduct({ name: "Algo", price_cents: 1 }),
     true,
   );
   assert.equal(
@@ -13,7 +17,7 @@ test("isSellableCatalogProduct hides junk and penny SKUs", () => {
     false,
   );
   assert.equal(
-    isSellableCatalogProduct({ name: "Algo", price_cents: 1 }),
+    isSellableCatalogProduct({ name: "prueba codi", price_cents: 100 }),
     false,
   );
   assert.equal(

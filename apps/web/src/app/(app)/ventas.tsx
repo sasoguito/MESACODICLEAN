@@ -31,6 +31,7 @@ import {
   matchesSalesListFilter,
   paymentMethodIcon,
   paymentMethodLabel,
+  salesHeaderTotals,
   salesPeriodBounds,
   type SalesListFilter,
   type SalesPeriod,
@@ -143,7 +144,7 @@ export default function SalesScreen() {
       const pendingCents = periodSummary.sales.por_conciliar_cents ?? 0;
       const pendingNote =
         pendingCount > 0
-          ? ` Incluye ${pendingCount} por conciliar (${formatCents(pendingCents)}).`
+          ? ` Aparte: ${pendingCount} por conciliar (${formatCents(pendingCents)}).`
           : " Sin ventas por conciliar en este periodo.";
       setReportText(
         `Periodo ${range.label}: ${formatCents(periodSummary.sales.total_cents)} en ${periodSummary.sales.sales_count} ventas. Gastos ${formatCents(periodSummary.expenses.total_cents)}. Merma ${periodSummary.waste.units} pzas. Utilidad ${formatCents(periodSummary.utility_cents)}.${pendingNote}`,
@@ -212,11 +213,10 @@ export default function SalesScreen() {
     () => sales.filter((sale) => matchesSalesListFilter(sale, listFilter)),
     [sales, listFilter],
   );
-  const visibleTotals = useMemo(() => {
-    let total = 0;
-    for (const sale of visibleSales) total += sale.total_cents;
-    return { count: visibleSales.length, total_cents: total };
-  }, [visibleSales]);
+  const visibleTotals = useMemo(
+    () => salesHeaderTotals(sales, listFilter),
+    [sales, listFilter],
+  );
   const differenceCents = countedCents === null ? null : countedCents - expectedCash;
 
   async function openSaleDetail(sale: SaleOut) {
@@ -437,7 +437,7 @@ export default function SalesScreen() {
               {bounds.label}: {visibleTotals.count}{" "}
               {pluralize(visibleTotals.count, "venta", "ventas")} ·{" "}
               {formatCents(visibleTotals.total_cents)}
-              {summary?.sales.por_conciliar_count
+              {visibleTotals.showPorConciliarSuffix && summary?.sales.por_conciliar_count
                 ? ` · ${summary.sales.por_conciliar_count} por conciliar en periodo`
                 : ""}
             </Text>
