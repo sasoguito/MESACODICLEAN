@@ -447,7 +447,7 @@ def _daily_body(day: date, summary: ReportSummaryOut) -> str:
         f" ({methods})",
         f"gastos {mxn(summary.expenses.total_cents)}",
         f"merma {summary.waste.units} pza(s) (~{mxn(summary.waste.total_cents)})",
-        f"utilidad {mxn(summary.utility_cents)}",
+        f"ventas netas {mxn(summary.utility_cents)}",
     ]
     if sales.por_conciliar_count:
         parts.append(
@@ -581,7 +581,7 @@ async def render_csv(
     )
     writer.writerow(["Gastos", summary.expenses.count, mxn(summary.expenses.total_cents)])
     writer.writerow(["Merma (pzas)", summary.waste.units, mxn(summary.waste.total_cents)])
-    writer.writerow(["Utilidad", "", mxn(summary.utility_cents)])
+    writer.writerow(["Ventas netas", "", mxn(summary.utility_cents)])
     if summary.previous is not None:
         writer.writerow(
             [

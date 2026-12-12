@@ -21,7 +21,12 @@ import { hapticError } from "@/logic/haptics";
 import { formatCents } from "@/logic/money";
 import { lastSaleLine, latestActiveSale } from "@/logic/lastSale";
 import { bestDay, byRecentDays } from "@/logic/salesAnalytics";
-import { dayBoundsIso, lastDaysBounds, mxYmd } from "@/logic/salesPeriod";
+import {
+  dayBoundsIso,
+  lastDaysBounds,
+  mxYmd,
+  salesSummaryFromTransactions,
+} from "@/logic/salesPeriod";
 import { homeTitle } from "@/logic/tabs";
 import { pluralize } from "@/logic/text";
 import { BarChart } from "@/ui/BarChart";
@@ -194,31 +199,12 @@ export default function HomeScreen() {
         );
       } else {
         // Si el resumen no coincide con el día MX, rearmar desde /sales.
-        let cash = 0;
-        let codi = 0;
-        let total = 0;
-        let porConciliarCount = 0;
-        for (const sale of todaySales) {
-          total += sale.total_cents;
-          const method = (sale.payment_method ?? "").toLowerCase();
-          if (method.includes("codi")) codi += sale.total_cents;
-          else if (method.includes("cash") || method.includes("efectivo") || method.includes("card")) {
-            cash += sale.total_cents;
-          }
-          const status = sale.status.trim().toLowerCase();
-          if (status.includes("conciliar") || status === "pending" || status === "pending_codi") {
-            porConciliarCount += 1;
-          }
-        }
+        const totals = salesSummaryFromTransactions(todaySales);
         setReport({
           ...summary,
           sales: {
             ...summary.sales,
-            total_cents: total,
-            sales_count: todaySales.length,
-            cash_cents: cash,
-            codi_cents: codi,
-            por_conciliar_count: porConciliarCount,
+            ...totals,
           },
           start: todayBounds.fromIso,
           end: todayBounds.toIso,
@@ -454,7 +440,7 @@ export default function HomeScreen() {
                   <Money cents={pendingCreditsCents} size="label" />
                 </View>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={typography.caption}>Utilidad</Text>
+                  <Text style={typography.caption}>Ventas netas</Text>
                   {utilityDeferred ? (
                     <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>—</Text>
                   ) : (
@@ -462,6 +448,12 @@ export default function HomeScreen() {
                   )}
                 </View>
               </View>
+              {(report.sales.por_conciliar_count ?? 0) > 0 ? (
+                <Text style={[typography.caption, { color: color.muted, marginTop: space[8] }]}>
+                  Por conciliar: {formatCents(report.sales.por_conciliar_cents ?? 0)} · aparte del
+                  CoDi confirmado
+                </Text>
+              ) : null}
               {utilityDeferred ? (
                 <Text style={[typography.caption, { color: color.muted, marginTop: space[8] }]}>
                   Se actualiza al cambiar el día del servidor

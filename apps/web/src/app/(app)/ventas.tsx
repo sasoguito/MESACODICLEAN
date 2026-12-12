@@ -147,7 +147,7 @@ export default function SalesScreen() {
           ? ` Aparte: ${pendingCount} por conciliar (${formatCents(pendingCents)}).`
           : " Sin ventas por conciliar en este periodo.";
       setReportText(
-        `Periodo ${range.label}: ${formatCents(periodSummary.sales.total_cents)} en ${periodSummary.sales.sales_count} ventas. Gastos ${formatCents(periodSummary.expenses.total_cents)}. Merma ${periodSummary.waste.units} pzas. Utilidad ${formatCents(periodSummary.utility_cents)}.${pendingNote}`,
+        `Periodo ${range.label}: ${formatCents(periodSummary.sales.total_cents)} en ${periodSummary.sales.sales_count} ventas. Gastos ${formatCents(periodSummary.expenses.total_cents)}. Merma ${periodSummary.waste.units} pzas. Ventas netas ${formatCents(periodSummary.utility_cents)}.${pendingNote}`,
       );
     }
     if (resolvedStallId) {
@@ -352,7 +352,7 @@ export default function SalesScreen() {
     setError("");
     try {
       const daily = await mesa.dailyReport();
-      const text = `Corte MESA\n${formatCents(daily.sales.total_cents)} en ${daily.sales.sales_count} ventas\nEfectivo ${formatCents(daily.sales.cash_cents)} · CoDi ${formatCents(daily.sales.codi_cents)}\nGastos ${formatCents(daily.expenses.total_cents)} · Merma ${daily.waste.units} pzas\nUtilidad ${formatCents(daily.utility_cents)}`;
+      const text = `Corte MESA\n${formatCents(daily.sales.total_cents)} en ${daily.sales.sales_count} ventas\nEfectivo ${formatCents(daily.sales.cash_cents)} · CoDi ${formatCents(daily.sales.codi_cents)}\nGastos ${formatCents(daily.expenses.total_cents)} · Merma ${daily.waste.units} pzas\nVentas netas ${formatCents(daily.utility_cents)}`;
       setReportText(text.replace(/\n/g, " · "));
       const prefs = await loadWhatsAppPrefs();
       const digits = prefs.phone.replace(/\D/g, "").slice(-10);

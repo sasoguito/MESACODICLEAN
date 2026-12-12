@@ -1,62 +1,42 @@
-# MESA
+# Mesa
 
-Punto de venta para puestos, mercados y tianguis. Este repo es el monorepo: la app en `apps/web` y la API en `apps/api`.
+Punto de venta para puestos, mercados y tianguis. La aplicación combina una web móvil (Expo/React Native) con una API FastAPI.
 
-La API de producción sigue en [https://mesa-api-z7ww.onrender.com](https://mesa-api-z7ww.onrender.com). La app usa `EXPO_PUBLIC_API_URL` y, si no está definida, ese mismo host.
+## Demo para el jurado
 
-La web se publica en Vercel (`mesacodiclean-web`). En Render, `CORS_ORIGINS` de `mesa-api` tiene que incluir el origen HTTPS de esa web (además de `https://mesa-web.onrender.com` si el sitio estático del blueprint sigue activo).
+- **App en vivo:** https://mesacodiclean-web.vercel.app
+- **Presentación interactiva:** https://mesa-pitch-mu.vercel.app
+- **Video pitch (61 s):** https://drive.google.com/file/d/1IWWu66B1Jrjnp2UVmLMTKxyRVdxWrz07/view?usp=sharing
 
-Diseño: [MESA POS en Figma](https://www.figma.com/design/8bsB0HBRfBlZxLz87Tmmmm).
+## Ruta de evaluación en 2 minutos
 
-## Qué hay
+1. Abre la app en vivo e inicia sesión como dueño con `[CORREO_DUENO]` y `[CONTRASENA_DUENO]`.
+2. Revisa **Supervisar** para ver ventas, CoDi y ventas netas; entra a **Ventas → Corte** para comparar el efectivo esperado.
+3. Abre **Empleados** para revisar el acceso por rol y prueba la experiencia de venta con `[CODIGO_EMPLEADA]`.
+4. Si necesitas contexto del producto, abre la presentación interactiva o reproduce el video pitch.
 
-| Ruta | Qué es |
+Los valores entre corchetes son placeholders deliberados. No se publican credenciales ni códigos reales en este repositorio.
+
+## Arquitectura Pey + CoDi
+
+La app crea cobros QR de CoDi mediante Pey y confirma pagos con webhooks y consulta de respaldo. El endpoint de webhook valida firma y ventana temporal y responde `202 Accepted`; los tokens de URL se redactan de los logs y no se registran secretos. Si hace falta reconciliar el estado, la API consulta `GET /transaction/codi/qr/{id}` en Pey.
+
+Las credenciales de Pey y otros secretos se cifran en el servidor antes de persistirse. La autenticación separa los roles de dueño y empleado: el dueño puede supervisar y administrar, mientras que los permisos de empleado limitan sus operaciones al puesto asignado.
+
+## Estructura y desarrollo
+
+| Ruta | Contenido |
 |---|---|
-| `apps/web` | App Expo (iOS, Android y web) |
-| `apps/api` | API FastAPI, migraciones Alembic y tests |
-| `docker-compose.yml` | Postgres, Redis y API en local |
-| `render.yaml` | Blueprint de `mesa-api`, `mesa-web`, cron y Postgres |
-| `docs/backend.md` | Contratos, variables y arranque de la API |
-| `docs/presentacion` | Pitch estático |
+| `apps/web` | App Expo para iOS, Android y web |
+| `apps/api` | API FastAPI, migraciones Alembic y pruebas |
+| `docs/presentacion` | Presentación estática |
 
-## App
+Para levantar la app, ejecuta `npm ci` y `npx expo start` dentro de `apps/web`. Para la API, instala `apps/api` con `python -m pip install -e ".[dev]"`, configura `.env`, aplica migraciones con `python -m alembic upgrade head` y arranca `uvicorn app.main:app --reload` desde `apps/api`.
 
-```bash
-cd apps/web
-npm ci
-npx expo start
-```
-
-En el teléfono, Expo Go (SDK 58) y el QR. En el navegador, `npx expo start --web`. El cobro real se prueba en Expo Go: el API en vivo puede bloquear CORS en el navegador si el origen no está en `CORS_ORIGINS`.
-
-Para el sitio estático del blueprint: `npm run export:web` (publica `dist/`).
-
-## API
-
-```bash
-cd apps/api
-python -m pip install -e ".[dev]"
-cp .env.example .env
-python -m alembic upgrade head
-python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-Salud: `GET http://127.0.0.1:8000/healthz`. Docs: `http://127.0.0.1:8000/docs`.
-
-Con Docker, desde la raíz: `docker compose up --build`.
+La API de producción está en https://mesa-api-z7ww.onrender.com. La app web se publica en Vercel y la API debe permitir su origen en `CORS_ORIGINS`.
 
 ## Pestañas por rol
 
-- Dueño Solo: Inicio, Vender, Productos, Ventas, Cuenta
-- Dueño Colaborativo: Supervisar, Productos, Ventas, Empleados, Cuenta
-- Empleado: Vender, Fiados, Inventario, Mi Turno
-
-## Comprobar
-
-```bash
-cd apps/web && npm run typecheck && npm run lint && npm test
-python3 -m pytest tests/test_ui_contract.py
-cd apps/api && ruff check . && mypy app && python -m alembic upgrade head && pytest
-```
-
-Asistentes: `/pey` (5 pasos) y `/whatsapp` (3 pasos, Opción A con wa.me).
+- Dueño Solo: Inicio, Vender, Productos, Ventas, Cuenta.
+- Dueño Colaborativo: Supervisar, Productos, Ventas, Empleados, Cuenta.
+- Empleado: Vender, Fiados, Inventario, Mi Turno.
