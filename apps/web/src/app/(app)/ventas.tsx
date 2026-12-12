@@ -131,9 +131,17 @@ export default function SalesScreen() {
     setCutSummary(todaySummary);
     setChartSales(chartList);
     setChartsLoading(false);
-    setReportText(
-      `${formatCents(periodSummary.sales.total_cents)} en ${periodSummary.sales.sales_count} ventas. Gastos ${formatCents(periodSummary.expenses.total_cents)}. Merma ${periodSummary.waste.units} pzas. Utilidad ${formatCents(periodSummary.utility_cents)}.`,
-    );
+    {
+      const pendingCount = periodSummary.sales.por_conciliar_count ?? 0;
+      const pendingCents = periodSummary.sales.por_conciliar_cents ?? 0;
+      const pendingNote =
+        pendingCount > 0
+          ? ` Incluye ${pendingCount} por conciliar (${formatCents(pendingCents)}).`
+          : " Sin ventas por conciliar en este periodo.";
+      setReportText(
+        `Periodo ${range.label}: ${formatCents(periodSummary.sales.total_cents)} en ${periodSummary.sales.sales_count} ventas. Gastos ${formatCents(periodSummary.expenses.total_cents)}. Merma ${periodSummary.waste.units} pzas. Utilidad ${formatCents(periodSummary.utility_cents)}.${pendingNote}`,
+      );
+    }
     if (resolvedStallId) {
       try {
         const sessions = await mesa.sessions(resolvedStallId);
@@ -415,7 +423,14 @@ export default function SalesScreen() {
                       <Text style={[typography.caption, { color: color.muted }]}>
                         {formatSaleTime(sale.created_at)}
                       </Text>
-                      {pending ? <Pill label="Por conciliar" tone="warn" /> : null}
+                      {pending ? (
+                        <View style={{ gap: 2 }}>
+                          <Pill label="Por conciliar" tone="warn" />
+                          <Text style={[typography.caption, { color: color.warn }]}>
+                            Pago CoDi pendiente de confirmación final
+                          </Text>
+                        </View>
+                      ) : null}
                     </View>
                     <Money cents={sale.total_cents} size="body" />
                   </View>
@@ -496,21 +511,29 @@ export default function SalesScreen() {
         {segment === "corte" ? (
           <View style={{ gap: space[16] }}>
             <Card>
-              <Text style={[typography.label, { marginBottom: space[4] }]}>Esperado hoy</Text>
+              <Text style={[typography.label, { marginBottom: space[4] }]}>Fondo / base del día</Text>
+              <Money cents={cutPreview?.opening_cash_cents ?? 0} size="h2" />
+              <Text style={[typography.caption, { color: color.muted, marginTop: space[4] }]}>
+                Efectivo inicial al abrir el puesto
+              </Text>
+            </Card>
+
+            <Card>
+              <Text style={[typography.label, { marginBottom: space[4] }]}>Esperado en caja</Text>
               <View style={{ flexDirection: "row", gap: space[16] }}>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={typography.caption}>Efectivo</Text>
+                  <Text style={typography.caption}>Efectivo esperado</Text>
                   <Money cents={expectedCash} size="h2" />
                 </View>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={typography.caption}>CoDi</Text>
+                  <Text style={typography.caption}>CoDi (no se cuenta en caja)</Text>
                   <Money cents={expectedCodi} size="h2" />
                 </View>
               </View>
             </Card>
 
             <Field
-              label="Efectivo contado"
+              label="Efectivo contado (lo que hay en caja)"
               keyboardType="decimal-pad"
               value={counted}
               onChangeText={setCounted}
@@ -531,7 +554,9 @@ export default function SalesScreen() {
                         : color.dangerSoft,
                 gap: space[4],
               }}>
-              <Text style={typography.caption}>Diferencia</Text>
+              <Text style={[typography.label, { fontFamily: fontFamily.semibold }]}>
+                Diferencia (contado − esperado)
+              </Text>
               {differenceCents === null ? (
                 <Text style={[typography.h2, { color: color.muted }]}>—</Text>
               ) : (
@@ -542,7 +567,7 @@ export default function SalesScreen() {
                 />
               )}
               <Text style={[typography.caption, { color: color.muted }]}>
-                Contado menos efectivo esperado
+                Positivo = sobra · Negativo = falta · Cero = cuadra
               </Text>
             </View>
 

@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 
@@ -122,7 +123,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setAuthFailureHandler(() => {
-      void localSignOut();
+      void (async () => {
+        await localSignOut();
+        router.replace("/login?razon=sesion");
+      })();
     });
     return () => setAuthFailureHandler(null);
   }, [localSignOut]);

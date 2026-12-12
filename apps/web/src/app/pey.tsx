@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Clipboard from "expo-clipboard";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Image, Linking, Pressable, ScrollView, Text, View } from "react-native";
 
 import { ApiError, mesa } from "@/api/client";
@@ -57,10 +57,12 @@ export default function PeyWizardScreen() {
   const [pendingSave, setPendingSave] = useState<PendingSave | null>(null);
   const [confirmPassword, setConfirmPassword] = useState("");
   const [confirmBusy, setConfirmBusy] = useState(false);
+  /** When true, guide taps keep the panel step; server refresh won't overwrite it. */
+  const stepPinnedRef = useRef(false);
 
-  const applyStatus = useCallback((next: PeyOnboardingStatus) => {
+  const applyStatus = useCallback((next: PeyOnboardingStatus, syncStep = false) => {
     setStatus(next);
-    setStep(stepFromOnboarding(next));
+    if (syncStep) setStep(stepFromOnboarding(next));
     if (next.verification_intent) setIntent(next.verification_intent);
   }, []);
 
@@ -70,7 +72,7 @@ export default function PeyWizardScreen() {
     void refreshClabeThenOnboarding()
       .then((next) => {
         if (!alive) return;
-        applyStatus(next);
+        applyStatus(next, !stepPinnedRef.current);
         setError("");
       })
       .catch((err: unknown) => {
@@ -276,6 +278,7 @@ export default function PeyWizardScreen() {
                     accessibilityLabel={`${item.title}${done ? ", listo" : ""}`}
                     onPress={() => {
                       setError("");
+                      stepPinnedRef.current = true;
                       setStep(index);
                     }}
                     style={{
