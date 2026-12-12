@@ -1,11 +1,16 @@
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 from typing import Any
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.business_time import date_window, local_day
+from app.models.sale import Sale
 from tests.helpers import (
     add_stock,
     auth_headers,
@@ -91,6 +96,7 @@ async def _owner_notifications(
 
 async def test_cut_shortage_with_codi_sale_closes_session(
     client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
     owner = await register_owner(client, email="cut-short@example.com")
     token = owner["access_token"]
@@ -100,6 +106,7 @@ async def test_cut_shortage_with_codi_sale_closes_session(
     response = await _cash_sale(client, token, stall, session, products)
     assert response.status_code == 201, response.text
     assert response.json()["total_cents"] == 31500
+    initial_cash_sale_id = response.json()["id"]
 
     confirmed_codi = await create_product(
         client, token, name="Prueba CoDi", price_cents=5, category="Otro"
@@ -125,7 +132,7 @@ async def test_cut_shortage_with_codi_sale_closes_session(
         client,
         webhook_token,
         _codi_payment_payload(
-            intent, transaction_id="tx_cut_codi", amount=0.01
+            intent, transaction_id="tx_cut_codi", amount=0.05
         ),
         webhook_id="wh_cut_codi",
     )
@@ -145,18 +152,117 @@ async def test_cut_shortage_with_codi_sale_closes_session(
     assert pending_response.status_code in (200, 201), pending_response.text
     assert pending_response.json()["sale"]["status"] == "pending"
 
+    status_updates = [
+        (initial_cash_sale_id, "cancelled"),
+    ]
     for customer, amount_cents in (("Fiado grande", 4000), ("Fiado pequeño", 1)):
+        product = await create_product(
+            client,
+            token,
+            name=customer,
+            price_cents=amount_cents,
+            category="Otro",
+        )
+        await add_stock(client, token, stall["id"], product["id"], 2)
         credit_response = await client.post(
-            "/api/v1/credits",
+            "/api/v1/sales",
             json={
-                "customer_name": customer,
-                "amount_cents": amount_cents,
-                "due_date": "2026-12-19",
                 "stall_id": stall["id"],
+                "day_session_id": session["id"],
+                "items": [{"product_id": product["id"], "quantity": 1}],
+                "amount_received_cents": 0,
+                "payment_method": "credit",
+                "credit": {"customer_name": customer, "due_date": "2026-12-19"},
+                "idempotency_key": str(uuid.uuid4()),
             },
             headers=auth_headers(token),
         )
         assert credit_response.status_code == 201, credit_response.text
+        status_updates.append((credit_response.json()["id"], "pending"))
+
+    non_codi_pending = await create_product(
+        client, token, name="Efectivo por conciliar", price_cents=2000, category="Otro"
+    )
+    await add_stock(client, token, stall["id"], non_codi_pending["id"], 2)
+    cash_response = await client.post(
+        "/api/v1/sales",
+        json={
+            "stall_id": stall["id"],
+            "day_session_id": session["id"],
+            "items": [{"product_id": non_codi_pending["id"], "quantity": 1}],
+            "amount_received_cents": 2000,
+            "idempotency_key": str(uuid.uuid4()),
+        },
+        headers=auth_headers(token),
+    )
+    assert cash_response.status_code == 201, cash_response.text
+    status_updates.append((cash_response.json()["id"], "por_conciliar"))
+
+    cash_split_sale_ids: list[str] = []
+    for product_name, amount_cents in (("Efectivo hoy", 3465), ("Efectivo ayer", 535)):
+        product = await create_product(
+            client,
+            token,
+            name=product_name,
+            price_cents=amount_cents,
+            category="Otro",
+        )
+        await add_stock(client, token, stall["id"], product["id"], 2)
+        cash_split_response = await client.post(
+            "/api/v1/sales",
+            json={
+                "stall_id": stall["id"],
+                "day_session_id": session["id"],
+                "items": [{"product_id": product["id"], "quantity": 1}],
+                "amount_received_cents": amount_cents,
+                "idempotency_key": str(uuid.uuid4()),
+            },
+            headers=auth_headers(token),
+        )
+        assert cash_split_response.status_code == 201, cash_split_response.text
+        cash_split_sale_ids.append(cash_split_response.json()["id"])
+
+    prior_start, _ = date_window(
+        "America/Mexico_City",
+        local_day("America/Mexico_City") - timedelta(days=1),
+    )
+    async with session_factory() as db:
+        for sale_id, status_value in status_updates:
+            sale = await db.get(Sale, uuid.UUID(sale_id))
+            assert sale is not None
+            sale.status = status_value
+
+        yesterday_cash_sale = await db.get(Sale, uuid.UUID(cash_split_sale_ids[1]))
+        assert yesterday_cash_sale is not None
+        yesterday_cash_sale.created_at = prior_start + timedelta(hours=12)
+
+        base_sale = await db.scalar(
+            select(Sale).where(
+                Sale.day_session_id == uuid.UUID(session["id"]),
+                Sale.payment_method == "codi",
+                Sale.status == "paid",
+            )
+        )
+        assert base_sale is not None
+        db.add(
+            Sale(
+                business_id=base_sale.business_id,
+                stall_id=base_sale.stall_id,
+                day_session_id=base_sale.day_session_id,
+                folio="V-999999",
+                folio_number=999999,
+                status="paid",
+                payment_method="codi",
+                subtotal_cents=1,
+                total_cents=1,
+                amount_received_cents=1,
+                change_cents=0,
+                idempotency_key=str(uuid.uuid4()),
+                request_hash="prior-day-test-sale",
+                created_at=prior_start + timedelta(hours=12),
+            )
+        )
+        await db.commit()
 
     preview_response = await client.get(
         f"/api/v1/cash-cuts/preview?day_session_id={session['id']}",
@@ -167,6 +273,9 @@ async def test_cut_shortage_with_codi_sale_closes_session(
     assert preview["expected_codi_cents"] == 5
     assert preview["por_conciliar_cents"] == 1
     assert preview["por_conciliar_count"] == 1
+    assert preview["expected_cash_cents"] == 4000
+    assert preview["today_cash_cents"] == 3465
+    assert preview["prior_cash_cents"] == 535
     assert {
         "expected_codi_cents",
         "por_conciliar_cents",
@@ -177,16 +286,16 @@ async def test_cut_shortage_with_codi_sale_closes_session(
         client,
         token,
         session["id"],
-        30000,
+        3000,
         reason="Se entregó cambio de más en una venta",
     )
     assert response.status_code == 201, response.text
     cut = response.json()
-    assert cut["expected_cash_cents"] == 31500
+    assert cut["expected_cash_cents"] == 4000
     assert cut["expected_codi_cents"] == 5
     assert cut["expected_card_cents"] == 0
-    assert cut["counted_cash_cents"] == 30000
-    assert cut["difference_cents"] == -1500
+    assert cut["counted_cash_cents"] == 3000
+    assert cut["difference_cents"] == -1000
     assert cut["result"] == "faltante"
     assert cut["reason"] == "Se entregó cambio de más en una venta"
 
