@@ -30,8 +30,7 @@ pytestmark = pytest.mark.usefixtures("fake_pey")
 
 def _cart(products: dict[str, Any]) -> list[dict[str, Any]]:
     return [
-        {"product_id": products["Papas"]["id"], "quantity": 2},
-        {"product_id": products["Plátanos"]["id"], "quantity": 3},
+        {"product_id": products["Papas"]["id"], "quantity": 5},
         {"product_id": products["Chicharrones"]["id"], "quantity": 3},
     ]
 
@@ -198,9 +197,9 @@ async def test_summary_today_matches_requested_flow(
     assert summary["by_employee"][0]["total_cents"] == 31501
 
     top_names = [item["name"] for item in summary["top_products"]]
-    assert top_names[0] == "Plátanos"
-    assert summary["top_products"][0]["units"] == 3
-    assert summary["top_products"][0]["total_cents"] == 13500
+    assert top_names[0] == "Papas"
+    assert summary["top_products"][0]["units"] == 5
+    assert summary["top_products"][0]["total_cents"] == 22500
     assert summary["sold_out"] == []
 
     assert summary["previous"] is not None

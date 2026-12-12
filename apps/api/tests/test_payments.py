@@ -306,7 +306,7 @@ async def _sales_scenario(
     client: AsyncClient,
     owner_token: str,
     *,
-    stock_units: int = 10,
+    stock_units: int = 15,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     demo = await seed_demo(client, owner_token)
     stall = demo["stall"]
@@ -336,8 +336,7 @@ async def _create_codi_sale(
         "stall_id": stall["id"],
         "day_session_id": session["id"],
         "items": [
-            {"product_id": products["Papas"]["id"], "quantity": 2},
-            {"product_id": products["Plátanos"]["id"], "quantity": 3},
+            {"product_id": products["Papas"]["id"], "quantity": 5},
             {"product_id": products["Chicharrones"]["id"], "quantity": 3},
         ],
         "idempotency_key": key or str(uuid.uuid4()),
@@ -545,21 +544,58 @@ async def test_pey_integration_is_owner_only(client: AsyncClient) -> None:
 async def test_pey_credential_writes_require_current_password(
     client: AsyncClient,
     caplog: pytest.LogCaptureFixture,
+    fake_pey: FakePeyClient,
 ) -> None:
     owner = await register_owner(client, email="pey-reauth@example.com")
     token = owner["access_token"]
     headers = auth_headers(token)
 
-    wrong = await client.put(
-        "/api/v1/integrations/pey/api-key",
-        json={"api_key": "pey_live_secret_abcdef1234567890", "current_password": "wrong-password"},
-        headers=headers,
-    )
-    assert wrong.status_code == 401, wrong.text
-    assert wrong.json()["detail"] == "INVALID_CREDENTIALS"
+    writes: list[tuple[str, str, dict[str, Any]]] = [
+        (
+            "PUT",
+            "/api/v1/integrations/pey/api-key",
+            {
+                "api_key": "pey_live_secret_abcdef1234567890",
+                "current_password": "wrong-password",
+            },
+        ),
+        (
+            "PUT",
+            "/api/v1/integrations/pey/webhook-secret",
+            {
+                "webhook_secret": _webhook_secret(),
+                "current_password": "wrong-password",
+            },
+        ),
+        (
+            "POST",
+            "/api/v1/integrations/pey/bank-account",
+            {
+                "alias": "Cuenta MESA",
+                "name": "Ramón Orraca Lascurain",
+                "clabe": TEST_CLABE,
+                "entity": "PERSON",
+                "current_password": "wrong-password",
+            },
+        ),
+    ]
+    for method, path, payload in writes:
+        if method == "PUT":
+            wrong = await client.put(path, json=payload, headers=headers)
+        else:
+            wrong = await client.post(path, json=payload, headers=headers)
+        assert wrong.status_code == 401, wrong.text
+        assert wrong.json()["detail"] == "INVALID_CREDENTIALS"
 
+    secrets = (
+        "pey_live_secret_abcdef1234567890",
+        _webhook_secret(),
+        OWNER_TEST_PASSWORD,
+        TEST_CLABE,
+    )
+    expected_fields = ("api_key", "webhook_secret", "clabe")
     with caplog.at_level("INFO", logger="mesa.pey"):
-        ok = await client.put(
+        ok_key = await client.put(
             "/api/v1/integrations/pey/api-key",
             json={
                 "api_key": "pey_live_secret_abcdef1234567890",
@@ -567,10 +603,35 @@ async def test_pey_credential_writes_require_current_password(
             },
             headers=headers,
         )
-    assert ok.status_code == 200, ok.text
-    assert any("pey_integration_change" in r.message and "field=api_key" for r in caplog.records)
-    assert all("pey_live_secret" not in r.message for r in caplog.records)
-    assert all(OWNER_TEST_PASSWORD not in r.message for r in caplog.records)
+        ok_webhook = await client.put(
+            "/api/v1/integrations/pey/webhook-secret",
+            json={
+                "webhook_secret": _webhook_secret(),
+                "current_password": OWNER_TEST_PASSWORD,
+            },
+            headers=headers,
+        )
+        ok_clabe = await client.post(
+            "/api/v1/integrations/pey/bank-account",
+            json={
+                "alias": "Cuenta MESA",
+                "name": "Ramón Orraca Lascurain",
+                "clabe": TEST_CLABE,
+                "entity": "PERSON",
+                "current_password": OWNER_TEST_PASSWORD,
+            },
+            headers=headers,
+        )
+    assert ok_key.status_code == 200, ok_key.text
+    assert ok_webhook.status_code == 200, ok_webhook.text
+    assert ok_clabe.status_code == 200, ok_clabe.text
+    for field in expected_fields:
+        assert any(
+            "pey_integration_change" in r.message and f"field={field}" in r.message
+            for r in caplog.records
+        ), field
+    for secret in secrets:
+        assert all(secret not in r.message for r in caplog.records)
 
 
 async def test_verification_001_webhook_marks_linked_and_duplicate_is_idempotent(
@@ -671,7 +732,7 @@ async def test_codi_sale_webhook_pays_once_and_duplicate_webhook_keeps_sale(
     assert intent["amount_cents"] == 31500
     assert intent["sale_status"] == "pending"
     papas_id = products["Papas"]["id"]
-    assert await _stock_quantity(client, token, stall["id"], papas_id) == 10
+    assert await _stock_quantity(client, token, stall["id"], papas_id) == 15
 
     payment_payload = _codi_payment_payload(
         intent,
@@ -705,19 +766,13 @@ async def test_codi_sale_webhook_pays_once_and_duplicate_webhook_keeps_sale(
     assert last_create["metadata"]["sale_id"] == sale["id"]
     assert last_create["metadata"]["folio"] == sale["folio"]
 
-    assert await _stock_quantity(client, token, stall["id"], papas_id) == 8
-    assert await _stock_quantity(
-        client,
-        token,
-        stall["id"],
-        products["Plátanos"]["id"],
-    ) == 7
+    assert await _stock_quantity(client, token, stall["id"], papas_id) == 10
     assert await _stock_quantity(
         client,
         token,
         stall["id"],
         products["Chicharrones"]["id"],
-    ) == 7
+    ) == 12
 
     for webhook_id in ["wh_sale_1", "wh_sale_2"]:
         duplicate = await _send_webhook(
@@ -729,7 +784,7 @@ async def test_codi_sale_webhook_pays_once_and_duplicate_webhook_keeps_sale(
         assert duplicate.status_code == 202
         assert duplicate.json()["status"] == "duplicate"
 
-    assert await _stock_quantity(client, token, stall["id"], papas_id) == 8
+    assert await _stock_quantity(client, token, stall["id"], papas_id) == 10
     assert await _count_rows(
         session_factory,
         Sale,
@@ -793,7 +848,7 @@ async def test_second_distinct_codi_payment_marks_por_conciliar(
         token,
         stall["id"],
         products["Papas"]["id"],
-    ) == 8
+    ) == 10
     assert await _count_rows(
         session_factory,
         WebhookEvent,
@@ -837,7 +892,7 @@ async def test_amount_mismatch_and_unknown_qr_are_safe(
         token,
         stall["id"],
         products["Papas"]["id"],
-    ) == 10
+    ) == 15
 
     unknown_payload = _codi_payment_payload(
         intent,
@@ -948,7 +1003,7 @@ async def test_verified_poll_marks_paid_and_deduplicates_webhook(
     assert current["verified_via"] == "poll"
     assert current["sale_status"] == "paid"
     papas_id = products["Papas"]["id"]
-    assert await _stock_quantity(client, token, stall["id"], papas_id) == 8
+    assert await _stock_quantity(client, token, stall["id"], papas_id) == 10
 
     webhook = await _send_webhook(
         client,
@@ -958,7 +1013,7 @@ async def test_verified_poll_marks_paid_and_deduplicates_webhook(
     )
     assert webhook.status_code == 202
     assert webhook.json()["status"] == "duplicate"
-    assert await _stock_quantity(client, token, stall["id"], papas_id) == 8
+    assert await _stock_quantity(client, token, stall["id"], papas_id) == 10
     assert await _count_rows(
         session_factory,
         WebhookEvent,
@@ -1084,7 +1139,7 @@ async def test_cash_and_codi_idempotency_keys_do_not_collide(
     codi_payload = {
         "stall_id": stall["id"],
         "day_session_id": session["id"],
-        "items": [{"product_id": products["Plátanos"]["id"], "quantity": 1}],
+        "items": [{"product_id": products["Chicharrones"]["id"], "quantity": 1}],
         "idempotency_key": key,
     }
     codi = await client.post(

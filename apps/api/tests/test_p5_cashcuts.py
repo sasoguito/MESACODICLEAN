@@ -29,8 +29,7 @@ pytestmark = pytest.mark.usefixtures("fake_pey")
 
 def _cart(products: dict[str, Any]) -> list[dict[str, Any]]:
     return [
-        {"product_id": products["Papas"]["id"], "quantity": 2},
-        {"product_id": products["Plátanos"]["id"], "quantity": 3},
+        {"product_id": products["Papas"]["id"], "quantity": 5},
         {"product_id": products["Chicharrones"]["id"], "quantity": 3},
     ]
 

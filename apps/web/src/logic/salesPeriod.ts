@@ -98,3 +98,11 @@ export function paymentMethodIcon(
   if (value.includes("card") || value.includes("tarjeta")) return "card-outline";
   return "ellipse-outline";
 }
+
+export function paymentMethodLabel(method: string): "Efectivo" | "CoDi" | "Tarjeta" | "Otro" {
+  const value = method.trim().toLowerCase();
+  if (value.includes("cash") || value.includes("efectivo")) return "Efectivo";
+  if (value.includes("codi") || value.includes("qr")) return "CoDi";
+  if (value.includes("card") || value.includes("tarjeta")) return "Tarjeta";
+  return "Otro";
+}

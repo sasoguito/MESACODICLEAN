@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import Principal, get_current_principal, require_owner
 from app.core.crypto import decrypt_secret, encrypt_secret, mask_secret
 from app.core.db import get_db
+from app.models.base import utcnow
 from app.models.business import Business
 from app.models.employee import Employee
 from app.models.payment_intent import PaymentIntent
@@ -29,10 +30,10 @@ router = APIRouter()
 
 _REQUIRED_FIELDS = ("name", "owner_name", "owner_phone", "timezone")
 _DEMO_PRODUCTS = (
-    ("Papas", 4500, "Comida"),
-    ("Plátanos", 4500, "Comida"),
     ("Chicharrones", 3000, "Comida"),
+    ("Papas", 4500, "Comida"),
 )
+_DEMO_PRODUCT_NAMES = frozenset(name for name, _price, _category in _DEMO_PRODUCTS)
 
 
 @router.get("/me", response_model=BusinessOut)
@@ -308,11 +309,30 @@ async def seed_demo(
                 name=name,
                 price_cents=price_cents,
                 category=category,
+                is_available=True,
             )
             db.add(product)
             await db.flush()
             created_products += 1
+        else:
+            product.price_cents = price_cents
+            product.category = category
+            product.is_available = True
+            product.archived_at = None
         products.append(product)
+
+    extras = (
+        await db.scalars(
+            select(Product).where(
+                Product.business_id == principal.business_id,
+                Product.archived_at.is_(None),
+                Product.name.not_in(_DEMO_PRODUCT_NAMES),
+            )
+        )
+    ).all()
+    for extra in extras:
+        extra.archived_at = utcnow()
+        extra.is_available = False
 
     for product in products:
         stock = await db.scalar(
@@ -331,6 +351,8 @@ async def seed_demo(
                     quantity=initial_stock,
                 )
             )
+        elif stock.quantity < initial_stock:
+            stock.quantity = initial_stock
 
     await db.commit()
     return SeedDemoResponse(
